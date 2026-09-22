@@ -64,7 +64,8 @@ disallow_untyped_defs = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -m 'not model'"
 markers = [
     "integration: needs a live PostgreSQL with pgvector; skipped when none is reachable",
+    "model: downloads and runs the real embedding model; deselected by default",
 ]

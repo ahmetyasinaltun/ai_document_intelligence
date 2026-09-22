@@ -29,18 +29,27 @@ class Settings(BaseSettings):
     allowed_content_types: tuple[str, ...] = ("application/pdf", "text/plain")
 
     # Chunking. See app/chunking/chunker.py for the reasoning behind these numbers.
-    chunk_max_tokens: int = Field(default=400, gt=0)
-    chunk_overlap_tokens: int = Field(default=60, ge=0)
-    chunk_min_tokens: int = Field(default=40, ge=0)
+    chunk_max_tokens: int = Field(default=100, gt=0)
+    chunk_overlap_tokens: int = Field(default=20, ge=0)
+    chunk_min_tokens: int = Field(default=15, ge=0)
 
-    # Retrieval.
+    # Retrieval. The floor is provisional and has to be calibrated against the evaluation
+    # set. Measured on real chunks, a question whose answer is absent scored 0.06 while
+    # correct matches ranged from 0.53 upward, so the value sits between those. It errs on
+    # the permissive side deliberately: refusing to answer when the evidence is present is
+    # worse than passing a weak passage to a model that is itself instructed to say when the
+    # context does not support an answer.
     retrieval_top_k: int = Field(default=5, gt=0)
     min_relevance_score: float = Field(default=0.35, ge=0.0, le=1.0)
 
     # Provider boundaries. Tests always run against the fake adapters.
     embedding_provider: EmbeddingProvider = "local"
-    embedding_model: str = "intfloat/multilingual-e5-small"
+    embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_dimensions: int = Field(default=384, gt=0)
+
+    # Model weights land here instead of the system temp directory, which Windows clears and
+    # which would cost a 220 MB download every time it does.
+    model_cache_dir: str = ".model_cache"
 
     generation_provider: GenerationProvider = "gemini"
     generation_model: str = "gemini-2.5-flash"

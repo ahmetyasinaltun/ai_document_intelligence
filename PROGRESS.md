@@ -25,6 +25,10 @@ Retrieval, answer generation and evaluation not started.
 - API: POST /documents with size and type validation and filename sanitization, GET /documents/{id}, background processing
 - Observability: per-stage duration and counts logged, never document text
 - CI now runs a pgvector service and applies migrations
+- Local embedding model installed and verified end to end: upload through the API, real
+  vectors, real pgvector search, Turkish and English questions
+- Chunk size is now derived from the embedding model's input limit and checked at startup
+- Prefix strategy chosen by model family, since e5 wants markers and MiniLM does not
 
 ## Current Task
 Milestone 3: retrieval.
@@ -66,7 +70,8 @@ None.
 - Deployment target: Docker image + Neon/Supabase (free pgvector)
 
 ## Verification
-`uv run pytest` 78 passed (7 of them against a live pgvector), `uv run ruff check .` clean,
+`uv run pytest` 84 passed (7 against a live pgvector), `uv run pytest -m model` 8 passed
+against the real embedding model, `uv run ruff check .` clean,
 `uv run ruff format --check .` clean, `uv run mypy app` clean.
 Unit tests run with no database, no network and no provider credentials; integration tests
 skip themselves when no database is reachable.
@@ -84,6 +89,16 @@ skip themselves when no database is reachable.
   `docker compose exec` but not from the application. The project now uses host port 5433.
 - The generated Alembic migration referenced `pgvector` without importing it and did not
   create the extension, so a clean database could not be migrated.
+- The chosen embedding model reads only 128 tokens and discards the rest without any error,
+  while chunks were configured at 400. Appending a sentence to a 330-word passage changed its
+  vector by nothing at all: cosine 1.000000. Every long chunk had an invisible tail. Chunk
+  size is now bound to the model limit and validated at startup.
+- The relevance floor was first raised to 0.55 from a five-sentence sample, which then
+  rejected a correct chunk scoring 0.531. Anecdotes are not calibration, so the floor is back
+  to a permissive 0.35 until the evaluation set exists.
+- `intfloat/multilingual-e5-small` is not available in fastembed, so the default model is
+  `paraphrase-multilingual-MiniLM-L12-v2`. It is symmetric, so the e5 prefixes had to become
+  model-dependent instead of unconditional.
 
 ## Last Updated
-2026-09-22 - milestone 2 complete
+2026-09-22 - milestone 2 complete, local model verified end to end

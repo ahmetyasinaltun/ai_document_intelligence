@@ -22,11 +22,14 @@ _WORD_BOUNDARY = re.compile(r"\s+")
 class ChunkingConfig:
     """Chunk sizing, expressed in estimated tokens.
 
-    ``max_tokens`` defaults to 400 because the target embedding model
-    (multilingual-e5-small) accepts 512 tokens per input. The remaining headroom absorbs
-    the prefix that model requires and the error margin of the token estimate.
+    ``max_tokens`` is dictated by the embedding model, not chosen for convenience. The
+    default model reads 128 tokens and discards the rest during encoding, without raising
+    anything: an oversized chunk embeds fine, stores fine, and quietly never matches on the
+    text past the limit. The default of 100 leaves room for the gap between the token
+    estimate and the model's own tokenizer, and ``validate_chunking_fits_model`` refuses a
+    configuration that would cross the line.
 
-    ``overlap_tokens`` defaults to 60, roughly 15 percent of a chunk. A sentence that
+    ``overlap_tokens`` defaults to 20, roughly 20 percent of a chunk. A sentence that
     straddles a boundary would otherwise be retrievable from neither side. A larger overlap
     would inflate storage and let a single passage occupy several top-k slots.
 
@@ -34,9 +37,9 @@ class ChunkingConfig:
     very short chunk embeds poorly and produces misleading similarity scores.
     """
 
-    max_tokens: int = 400
-    overlap_tokens: int = 60
-    min_tokens: int = 40
+    max_tokens: int = 100
+    overlap_tokens: int = 20
+    min_tokens: int = 15
 
     def __post_init__(self) -> None:
         if self.max_tokens <= 0:

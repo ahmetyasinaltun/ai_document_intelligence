@@ -9,9 +9,15 @@ import pytest
 
 from app.config import Settings
 from app.embeddings.base import EmbeddingError, EmbeddingProvider, normalize
-from app.embeddings.factory import build_embedding_provider
+from app.embeddings.factory import build_embedding_provider, validate_chunking_fits_model
 from app.embeddings.hashing import HashingEmbedder
-from app.embeddings.local import PASSAGE_PREFIX, QUERY_PREFIX, LocalEmbedder
+from app.embeddings.local import (
+    E5_PREFIXES,
+    UNKNOWN_MODEL_INPUT_TOKENS,
+    LocalEmbedder,
+    input_limit_for,
+    prefixes_for,
+)
 
 
 class StubBackend:
@@ -78,17 +84,35 @@ class TestHashingEmbedder:
 
 
 class TestLocalEmbedder:
-    def test_marks_passages_and_queries_differently(self) -> None:
+    def test_an_e5_model_marks_passages_and_queries_differently(self) -> None:
         backend = StubBackend()
-        embedder = LocalEmbedder("test-model", dimensions=4, backend=backend)
+        embedder = LocalEmbedder("intfloat/multilingual-e5-small", dimensions=4, backend=backend)
 
         embedder.embed_passages(["stored text"])
         embedder.embed_query("asked question")
 
         assert backend.seen == [
-            f"{PASSAGE_PREFIX}stored text",
-            f"{QUERY_PREFIX}asked question",
+            f"{E5_PREFIXES.passage}stored text",
+            f"{E5_PREFIXES.query}asked question",
         ]
+
+    def test_a_symmetric_model_receives_the_text_unchanged(self) -> None:
+        # Adding e5 markers to a model trained without them injects tokens it never saw.
+        backend = StubBackend()
+        embedder = LocalEmbedder(
+            "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+            dimensions=4,
+            backend=backend,
+        )
+
+        embedder.embed_passages(["stored text"])
+        embedder.embed_query("asked question")
+
+        assert backend.seen == ["stored text", "asked question"]
+
+    def test_prefixes_are_chosen_by_model_family(self) -> None:
+        assert prefixes_for("intfloat/multilingual-e5-large") == E5_PREFIXES
+        assert prefixes_for("BAAI/bge-small-en-v1.5").passage == ""
 
     def test_normalizes_whatever_the_model_returns(self) -> None:
         embedder = LocalEmbedder("test-model", dimensions=4, backend=StubBackend(scale=7.0))
@@ -122,3 +146,21 @@ class TestFactory:
 
         with pytest.raises(EmbeddingError, match="migration"):
             build_embedding_provider(settings)
+
+
+class TestChunkingFitsModel:
+    def test_accepts_the_default_configuration(self) -> None:
+        validate_chunking_fits_model(Settings())
+
+    def test_refuses_a_chunk_size_the_model_would_truncate(self) -> None:
+        # The failure this prevents is silent: oversized chunks embed and store without error,
+        # and only the text past the model's limit stops being searchable.
+        with pytest.raises(EmbeddingError, match="dropped during embedding"):
+            validate_chunking_fits_model(Settings(chunk_max_tokens=400))
+
+    def test_knows_the_limit_of_the_configured_model(self) -> None:
+        assert input_limit_for("sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2") == 128
+        assert input_limit_for("intfloat/multilingual-e5-large") == 512
+
+    def test_assumes_the_smaller_limit_for_an_unknown_model(self) -> None:
+        assert input_limit_for("some/unlisted-model") == UNKNOWN_MODEL_INPUT_TOKENS

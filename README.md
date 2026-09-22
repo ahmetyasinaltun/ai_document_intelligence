@@ -36,14 +36,27 @@ Embeddings therefore run locally with a small multilingual model, which means in
 quota, the test suite needs no network, and the deployed image depends on nothing external.
 Generation calls a hosted free tier behind an adapter, so swapping providers touches one file.
 
+The model is `paraphrase-multilingual-MiniLM-L12-v2`: 384 dimensions, 220 MB, handles Turkish
+and English, and runs fast enough on a CPU. `multilingual-e5-large` would retrieve better,
+being trained specifically for search rather than paraphrase similarity, but it is 2.24 GB and
+1024 dimensions, so adopting it means a schema migration. That is the intended upgrade path if
+evaluation shows retrieval is the weak link.
+
+Whether a model wants `passage:` and `query:` markers is a property of how it was trained, not
+a preference, so the adapter picks them by model family. The e5 family needs them; the MiniLM
+paraphrase family was trained without them, and adding them there would inject tokens the
+model never saw.
+
 ### Chunking
 
-Documents are split into overlapping chunks of roughly 400 estimated tokens with a 60-token
+Documents are split into overlapping chunks of roughly 100 estimated tokens with a 20-token
 overlap, assembled from sentences.
 
-- **400 tokens** because the target embedding model accepts 512 tokens per input. The headroom
-  absorbs the model's required prefix and the error margin of the token estimate.
-- **60 tokens of overlap**, about 15%, because a sentence that straddles a chunk boundary would
+- **100 tokens** because the embedding model reads 128 and silently discards the rest. This is
+  not a tuning knob: an oversized chunk embeds without error, stores without error, and simply
+  stops matching anything written past the limit. Each model's limit is recorded alongside its
+  name, and the application refuses to start if the configured chunk size would cross it.
+- **20 tokens of overlap**, about 20%, because a sentence that straddles a chunk boundary would
   otherwise be retrievable from neither side. More overlap inflates storage and lets a single
   passage occupy several top-k slots.
 - **Sentences as the unit**, not paragraphs, because with paragraph-sized units the smallest
@@ -70,6 +83,15 @@ the existing document instead of spending embedding work on it again.
 
 Uploaded bytes are never written to disk. They are parsed in memory and only the extracted
 text is stored, which removes path traversal and unsafe filenames as a class of problem.
+
+### The relevance floor is provisional
+
+A retrieved chunk counts as evidence only above `APP_MIN_RELEVANCE_SCORE`. The current value
+of 0.35 comes from measurements on a small sample, where a question whose answer was absent
+scored 0.06 and correct matches started around 0.53. It errs on the permissive side on
+purpose: refusing to answer when the evidence is there is worse than passing a weak passage to
+a model that is itself instructed to say when the context does not support an answer. The
+number still has to be calibrated against the evaluation set.
 
 ### Citations point at stored text
 
@@ -113,6 +135,7 @@ enough to exercise the pipeline but not to judge retrieval quality.
 ```bash
 uv run pytest                    # no network and no API keys required
 uv run pytest -m "not integration"  # skip the tests that want a database
+uv run pytest -m model              # run the real embedding model against Turkish text
 uv run ruff check .              # lint
 uv run ruff format .             # format
 uv run mypy app                  # type check
@@ -120,8 +143,9 @@ uv run alembic revision --autogenerate -m "..."  # after changing the schema
 ```
 
 Tests marked `integration` need a live PostgreSQL with pgvector and skip themselves when none
-is reachable. Everything else runs offline against fakes. CI runs the same commands, with a
-pgvector service so the SQL layer is covered too.
+is reachable. Tests marked `model` download the embedding model and are deselected by default.
+Everything else runs offline against fakes. CI runs the same commands, with a pgvector service
+so the SQL layer is covered too.
 
 ## Layout
 
@@ -152,3 +176,6 @@ tests/
   output size is a migration rather than a configuration change.
 - Background ingestion runs in the web process. That is appropriate at this scale, but a
   restart mid-ingestion leaves a document stuck in `processing`.
+- Chunk sizes are measured with an estimator rather than the embedding model's own tokenizer,
+  which is why the configured maximum stays well under the model's real limit.
+- The relevance floor has not been calibrated against a real evaluation set yet.

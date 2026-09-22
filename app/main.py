@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from app.api.documents import router as documents_router
 from app.config import Settings, get_settings
+from app.embeddings.factory import validate_chunking_fits_model
 
 
 class HealthResponse(BaseModel):
@@ -15,6 +16,7 @@ class HealthResponse(BaseModel):
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Application factory, so tests can build an app with their own settings."""
     resolved = settings or get_settings()
+    validate_chunking_fits_model(resolved)
 
     app = FastAPI(
         title="AI Document Intelligence",
