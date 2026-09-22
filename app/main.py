@@ -3,6 +3,7 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+from app.api.documents import router as documents_router
 from app.config import Settings, get_settings
 
 
@@ -27,6 +28,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     def health() -> HealthResponse:
         return HealthResponse(status="ok", environment=resolved.environment)
+
+    app.include_router(documents_router)
 
     return app
 

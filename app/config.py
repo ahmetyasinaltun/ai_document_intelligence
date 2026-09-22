@@ -22,7 +22,7 @@ class Settings(BaseSettings):
 
     environment: Literal["local", "test", "production"] = "local"
 
-    database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/docintel"
+    database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5433/docintel"
 
     # Upload validation. Rejecting early keeps unparsable input out of the pipeline.
     max_upload_bytes: int = Field(default=20 * 1024 * 1024, gt=0)

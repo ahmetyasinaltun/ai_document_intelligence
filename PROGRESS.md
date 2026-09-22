@@ -1,11 +1,11 @@
 # Progress
 
 ## Current Phase
-Milestone 1 complete: repository skeleton, ingestion and chunking
+Milestone 2 complete: persistence, embeddings and the upload endpoint
 
 ## Status
-Ingestion and chunking implemented and tested. Embeddings, storage, retrieval,
-generation and evaluation not started.
+Upload, extraction, chunking, embedding and vector storage work end to end.
+Retrieval, answer generation and evaluation not started.
 
 ## Completed
 - Core RAG/document-intelligence goal defined
@@ -18,15 +18,22 @@ generation and evaluation not started.
 - Ingestion: format resolution, text normalization, plain-text decoding (utf-8 / cp1254), PDF extraction with a page map
 - Chunking: sentence-based segmentation, token-budgeted grouping with overlap, exact source offsets, page attribution
 - 34 tests passing; ruff, ruff format and mypy clean
+- Schema: documents and chunks tables, pgvector column, HNSW cosine index, first Alembic migration applied
+- Embeddings: provider protocol with asymmetric passage/query methods, local model adapter (lazy optional dependency), deterministic hashing provider, dimension guard against the schema
+- Repository boundary: protocol consumed by ingestion, SQL implementation, in-memory fake for offline tests
+- Ingestion service: content-hash deduplication, status lifecycle, batched embedding, failures recorded rather than raised
+- API: POST /documents with size and type validation and filename sanitization, GET /documents/{id}, background processing
+- Observability: per-stage duration and counts logged, never document text
+- CI now runs a pgvector service and applies migrations
 
 ## Current Task
-Milestone 2: persistence and embeddings.
+Milestone 3: retrieval.
 
 ## Next
-- SQLAlchemy models for documents and chunks, plus the first Alembic migration
-- Embedding adapter interface with local, and fake implementations
-- Upload endpoint with size/type validation and content-hash deduplication
-- Background ingestion with document status transitions
+- Vector search over chunks with configurable top-k and a relevance floor
+- Explicit no-result and low-relevance handling
+- Retrieval metadata in the response during development
+- Retrieval tests using the deterministic embedding provider
 
 ## Blockers
 None.
@@ -59,8 +66,10 @@ None.
 - Deployment target: Docker image + Neon/Supabase (free pgvector)
 
 ## Verification
-`uv run pytest` 34 passed, `uv run ruff check .` clean, `uv run mypy app` clean.
-Tests run with no database, no network and no provider credentials.
+`uv run pytest` 78 passed (7 of them against a live pgvector), `uv run ruff check .` clean,
+`uv run ruff format --check .` clean, `uv run mypy app` clean.
+Unit tests run with no database, no network and no provider credentials; integration tests
+skip themselves when no database is reachable.
 
 ## Failure cases found during implementation
 - A word-based token estimate counted a 4000-character unbroken run as one word, so a chunk
@@ -71,6 +80,10 @@ Tests run with no database, no network and no provider credentials.
   will be stored.
 - The overlap tail could exceed its budget and push the next chunk over the limit. The tail
   is now trimmed from the front until the chunk fits.
+- Local PostgreSQL was already bound to host port 5432, so the container was reachable through
+  `docker compose exec` but not from the application. The project now uses host port 5433.
+- The generated Alembic migration referenced `pgvector` without importing it and did not
+  create the extension, so a clean database could not be migrated.
 
 ## Last Updated
-2026-09-22 - milestone 1 complete
+2026-09-22 - milestone 2 complete

@@ -7,6 +7,28 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+
+    # Unit tests pass without this database; the integration tests skip themselves when no
+    # database is reachable. It runs here so the SQL layer and pgvector are exercised too.
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: docintel
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d docintel"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      APP_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/docintel
+      APP_EMBEDDING_PROVIDER: fake
+
     steps:
       - uses: actions/checkout@v4
 
@@ -16,8 +38,10 @@ jobs:
       - name: Set up Python
         run: uv python install 3.12
 
+      # The local embedding model is deliberately not installed: CI uses the deterministic
+      # provider, so no model weights are downloaded on any run.
       - name: Install dependencies
-        run: uv sync --all-groups
+        run: uv sync
 
       - name: Lint
         run: uv run ruff check .
@@ -28,6 +52,8 @@ jobs:
       - name: Type check
         run: uv run mypy app
 
-      # The suite must pass with no database, no network and no provider credentials.
+      - name: Apply migrations
+        run: uv run alembic upgrade head
+
       - name: Test
         run: uv run pytest

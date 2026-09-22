@@ -8,8 +8,8 @@ The interesting part is not the question-answering. It is that every answer can 
 a character range in the source document, and that the system says "insufficient evidence"
 instead of inventing one when the document does not contain the answer.
 
-> **Status: in progress.** Ingestion and chunking are implemented and tested. Embeddings,
-> vector storage, retrieval, answer generation and evaluation are not built yet. See
+> **Status: in progress.** Upload, extraction, chunking, embedding and vector storage work
+> end to end. Retrieval, answer generation and evaluation are not built yet. See
 > [PROGRESS.md](PROGRESS.md).
 
 ## Pipeline
@@ -58,6 +58,19 @@ suite stays fast and offline. It takes the larger of a word-based and a characte
 estimate: counting words alone collapses on text with little whitespace, where a single "word"
 can be thousands of characters long.
 
+### Ingestion runs in the background
+
+Parsing and embedding a long PDF takes seconds, so the upload endpoint returns `202` as soon
+as the file is recorded, and the client polls the document until its status leaves
+`processing`. A document carries an explicit status (`pending`, `processing`, `ready`,
+`failed`) and, when it fails, the reason.
+
+Documents are identified by the hash of their content, so re-uploading the same file returns
+the existing document instead of spending embedding work on it again.
+
+Uploaded bytes are never written to disk. They are parsed in memory and only the extracted
+text is stored, which removes path traversal and unsafe filenames as a class of problem.
+
 ### Citations point at stored text
 
 Every chunk records `char_start` and `char_end` into the normalized document text, so
@@ -71,24 +84,44 @@ extraction.
 Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Docker.
 
 ```bash
-uv sync --all-groups          # install dependencies
-cp .env.example .env          # adjust if needed
-docker compose up -d          # PostgreSQL with pgvector on port 5432
+uv sync                          # install dependencies
+uv sync --group local-embeddings # add the embedding model runtime (optional, large)
+cp .env.example .env             # adjust if needed
+docker compose up -d             # PostgreSQL with pgvector on host port 5433
+uv run alembic upgrade head      # create the schema
 uv run uvicorn app.main:app --reload
 ```
 
 The API documentation is then at `http://localhost:8000/docs`.
 
+Host port 5433 is used because a PostgreSQL service is often already bound to 5432.
+
+Without the optional model runtime, set `APP_EMBEDDING_PROVIDER=fake` to run the pipeline with
+the deterministic hashing provider. It captures word overlap rather than meaning, which is
+enough to exercise the pipeline but not to judge retrieval quality.
+
+### Endpoints
+
+| Method | Path                | Purpose                                                      |
+| ------ | ------------------- | ------------------------------------------------------------ |
+| `POST` | `/documents`        | Upload a document; `202` when accepted, `200` if already known |
+| `GET`  | `/documents/{id}`   | Ingestion status, page count, chunk count, failure reason     |
+| `GET`  | `/health`           | Liveness                                                      |
+
 ## Development
 
 ```bash
-uv run pytest                 # tests: no database, no network, no API keys required
-uv run ruff check .           # lint
-uv run ruff format .          # format
-uv run mypy app               # type check
+uv run pytest                    # no network and no API keys required
+uv run pytest -m "not integration"  # skip the tests that want a database
+uv run ruff check .              # lint
+uv run ruff format .             # format
+uv run mypy app                  # type check
+uv run alembic revision --autogenerate -m "..."  # after changing the schema
 ```
 
-The same four commands run in CI on every push.
+Tests marked `integration` need a live PostgreSQL with pgvector and skip themselves when none
+is reachable. Everything else runs offline against fakes. CI runs the same commands, with a
+pgvector service so the SQL layer is covered too.
 
 ## Layout
 
@@ -96,9 +129,15 @@ The same four commands run in CI on every push.
 app/
   config.py         centralized settings, the only place the environment is read
   main.py           FastAPI application factory
-  ingestion/        upload -> normalized text with a page map
+  observability.py  per-stage timing and counts, never document text
+  api/              request validation, routing, response shapes
+  ingestion/        upload -> normalized text -> chunks -> embeddings, and the repository port
   chunking/         normalized text -> overlapping, page-aware chunks
+  embeddings/       one provider interface: local model, deterministic hashing, and the factory
+  db/               schema, sessions, and the SQL repository
+migrations/         Alembic revisions
 tests/
+  fakes.py          in-memory repository, so service tests need no database
   fixtures/         deterministic fixtures, including an in-memory PDF builder
 ```
 
@@ -109,3 +148,7 @@ tests/
 - Hyphenated words broken across PDF lines are not rejoined.
 - The token estimator approximates the embedding model's tokenizer; it deliberately
   over-estimates rather than risking silent truncation.
+- The embedding vector width is fixed in the schema, so switching to a model with a different
+  output size is a migration rather than a configuration change.
+- Background ingestion runs in the web process. That is appropriate at this scale, but a
+  restart mid-ingestion leaves a document stuck in `processing`.

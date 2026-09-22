@@ -13,9 +13,15 @@ dependencies = [
     "alembic>=1.14",
     "psycopg[binary]>=3.2",
     "pgvector>=0.3.6",
+    "python-multipart>=0.0.20",
 ]
 
 [dependency-groups]
+# The model runtime is optional: it pulls in onnxruntime and downloads model weights on first
+# use. Tests and CI run without it, using the deterministic hashing provider instead.
+local-embeddings = [
+    "fastembed>=0.5",
+]
 dev = [
     "pytest>=8.3",
     "httpx>=0.28",
@@ -47,6 +53,11 @@ warn_unreachable = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
+# The model runtime is an optional dependency and ships no type stubs.
+module = "fastembed.*"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
 module = "tests.*"
 strict = false
 disallow_untyped_defs = true
@@ -54,3 +65,6 @@ disallow_untyped_defs = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = [
+    "integration: needs a live PostgreSQL with pgvector; skipped when none is reachable",
+]

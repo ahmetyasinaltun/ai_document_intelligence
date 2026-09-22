@@ -1,0 +1,28 @@
+# Builds the objects request handlers need, so routes never construct their own dependencies.
+
+from __future__ import annotations
+
+from app.chunking.chunker import ChunkingConfig
+from app.config import Settings, get_settings
+from app.db.repository import SqlDocumentRepository
+from app.db.session import get_session_factory
+from app.embeddings.factory import build_embedding_provider
+from app.ingestion.service import DocumentIngestionService
+
+
+def get_app_settings() -> Settings:
+    return get_settings()
+
+
+def get_ingestion_service() -> DocumentIngestionService:
+    """Assemble the ingestion pipeline from configuration.
+
+    Tests replace this with FastAPI dependency overrides, which is why the wiring lives in one
+    function instead of being spread across the route handlers.
+    """
+    settings = get_settings()
+    return DocumentIngestionService(
+        repository=SqlDocumentRepository(get_session_factory(settings)),
+        embeddings=build_embedding_provider(settings),
+        chunking=ChunkingConfig.from_settings(settings),
+    )
