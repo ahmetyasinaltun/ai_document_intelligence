@@ -1,0 +1,34 @@
+# FastAPI application entry point: wires routers and exposes a health check.
+
+from fastapi import FastAPI
+from pydantic import BaseModel
+
+from app.config import Settings, get_settings
+
+
+class HealthResponse(BaseModel):
+    status: str
+    environment: str
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Application factory, so tests can build an app with their own settings."""
+    resolved = settings or get_settings()
+
+    app = FastAPI(
+        title="AI Document Intelligence",
+        description=(
+            "Upload a document, retrieve relevant passages, and answer questions "
+            "with references back to the source text."
+        ),
+        version="0.1.0",
+    )
+
+    @app.get("/health", response_model=HealthResponse, tags=["system"])
+    def health() -> HealthResponse:
+        return HealthResponse(status="ok", environment=resolved.environment)
+
+    return app
+
+
+app = create_app()
