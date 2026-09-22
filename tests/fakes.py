@@ -6,6 +6,7 @@ import uuid
 from collections.abc import Sequence
 
 from app.db.models import DocumentStatus
+from app.generation.base import GenerationRequest, GenerationResult
 from app.ingestion.service import EmbeddedChunk, StoredDocument
 from app.retrieval.models import ScoredChunk
 
@@ -116,3 +117,48 @@ class InMemoryChunkSearch:
         ]
         scored.sort(key=lambda chunk: chunk.score, reverse=True)
         return scored[:limit]
+
+
+class ScriptedGenerator:
+    """A generation provider whose every reply is decided by the test.
+
+    Each entry is either the text to return or an exception to raise, consumed in order. The
+    last entry repeats, so a chain can be exercised without counting calls.
+    """
+
+    def __init__(self, model: str, script: Sequence[str | Exception]) -> None:
+        self.model = model
+        self._script = list(script)
+        self.calls = 0
+        self.requests: list[GenerationRequest] = []
+
+    def generate(self, request: GenerationRequest) -> GenerationResult:
+        self.requests.append(request)
+        step = self._script[min(self.calls, len(self._script) - 1)]
+        self.calls += 1
+
+        if isinstance(step, Exception):
+            raise step
+        return GenerationResult(text=step, model=self.model, input_tokens=1, output_tokens=1)
+
+
+def make_scored_chunk(
+    *,
+    text: str = "A passage from the document.",
+    score: float = 0.8,
+    page: int | None = 1,
+    index: int = 0,
+    document_id: uuid.UUID | None = None,
+) -> ScoredChunk:
+    """Builds a retrieval result without going through ingestion."""
+    return ScoredChunk(
+        chunk_id=uuid.uuid4(),
+        document_id=document_id or uuid.uuid4(),
+        index=index,
+        text=text,
+        char_start=index * 100,
+        char_end=index * 100 + len(text),
+        page_start=page,
+        page_end=page,
+        score=score,
+    )

@@ -14,6 +14,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "pgvector>=0.3.6",
     "python-multipart>=0.0.20",
+    "httpx>=0.28",
 ]
 
 [dependency-groups]
@@ -46,6 +47,11 @@ select = ["E", "F", "I", "N", "UP", "B", "SIM", "RUF"]
 # as confusable with their ASCII lookalikes.
 ignore = ["RUF001", "RUF002", "RUF003"]
 
+[tool.ruff.lint.per-file-ignores]
+# The prompt is prose addressed to a model. Wrapping its sentences to satisfy a line-length
+# rule would make the text harder to read and review than the rule is worth.
+"app/generation/prompt.py" = ["E501"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true
@@ -64,8 +70,9 @@ disallow_untyped_defs = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q -m 'not model'"
+addopts = "-q -m 'not model and not llm'"
 markers = [
     "integration: needs a live PostgreSQL with pgvector; skipped when none is reachable",
     "model: downloads and runs the real embedding model; deselected by default",
+    "llm: calls the hosted generation API and spends free-tier quota; deselected by default",
 ]

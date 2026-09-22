@@ -3,6 +3,7 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+from app.api.ask import router as ask_router
 from app.api.documents import router as documents_router
 from app.api.search import router as search_router
 from app.config import Settings, get_settings
@@ -34,6 +35,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(documents_router)
     app.include_router(search_router)
+    app.include_router(ask_router)
 
     return app
 

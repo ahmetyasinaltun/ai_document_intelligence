@@ -7,6 +7,8 @@ from app.config import Settings, get_settings
 from app.db.repository import SqlChunkSearchRepository, SqlDocumentRepository
 from app.db.session import get_session_factory
 from app.embeddings.factory import build_embedding_provider
+from app.generation.factory import build_generation_provider
+from app.generation.service import AnswerService
 from app.ingestion.service import DocumentIngestionService
 from app.retrieval.service import RetrievalService
 
@@ -39,4 +41,14 @@ def get_retrieval_service() -> RetrievalService:
         embeddings=build_embedding_provider(settings),
         top_k=settings.retrieval_top_k,
         min_relevance_score=settings.min_relevance_score,
+    )
+
+
+def get_answer_service() -> AnswerService:
+    """Assemble retrieval and generation into the answering pipeline."""
+    settings = get_settings()
+    return AnswerService(
+        retrieval=get_retrieval_service(),
+        generator=build_generation_provider(settings),
+        max_output_tokens=settings.generation_max_output_tokens,
     )

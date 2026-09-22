@@ -51,8 +51,20 @@ class Settings(BaseSettings):
     # which would cost a 220 MB download every time it does.
     model_cache_dir: str = ".model_cache"
 
+    # Ordered fallback chain, newest first. Free-tier quota is counted per model, so each
+    # entry is a separate daily allowance; the chain also absorbs the overload responses the
+    # API returns regularly. Measured on this key: 3.8 and 3.5 answered 503 while 3.6 served
+    # the same request, which is the failure a single-model setup would have surfaced as an
+    # outage.
     generation_provider: GenerationProvider = "gemini"
-    generation_model: str = "gemini-2.5-flash"
+    generation_models: tuple[str, ...] = (
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash",
+        "gemini-3.1-flash-lite",
+    )
+    generation_timeout_seconds: float = Field(default=30.0, gt=0)
+    generation_max_output_tokens: int = Field(default=2048, gt=0)
     gemini_api_key: SecretStr | None = None
 
     @field_validator("chunk_overlap_tokens")

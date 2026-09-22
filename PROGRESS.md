@@ -1,11 +1,11 @@
 # Progress
 
 ## Current Phase
-Milestone 3 complete: retrieval
+Milestone 4 complete: grounded answer generation
 
 ## Status
-A question against an ingested document returns scored passages with source
-references. Answer generation and evaluation not started.
+The MVP pipeline runs end to end against the real model, the real database and
+the real hosted LLM. Evaluation is the remaining MVP requirement.
 
 ## Completed
 - Core RAG/document-intelligence goal defined
@@ -36,15 +36,22 @@ references. Answer generation and evaluation not started.
 - Retrieval metadata returned on every search: candidates considered, best score, floor
 - POST /documents/{id}/search, with 404 for unknown, 409 for not-yet-searchable, 422 for a
   blank or overlong question
+- Generation: provider boundary with errors classified by whether another model could help
+- Gemini adapter over REST with structured output, so response shape is validated not hoped for
+- Fallback chain across four models, advancing only on recoverable failures
+- Prompt keeps document text inside numbered evidence blocks and neutralizes block breakout
+- No model call at all when retrieval finds no evidence
+- Citations mapped back to retrieved passages; invented ids discarded, uncited answers refused
+- POST /documents/{id}/ask, with 503 when every model in the chain is unavailable
 
 ## Current Task
-Milestone 4: grounded answer generation.
+Milestone 5: evaluation, then the chunking decision it unblocks.
 
 ## Next
-- Generation provider adapter with a fake implementation for tests
-- Prompt that separates instructions from document content and treats the content as evidence
-- Refuse to answer when retrieval reports low relevance or no matches
-- Answer plus source references, validated before it is returned
+- Evaluation set: realistic questions with the section that answers each, plus hard cases
+- Retrieval metrics: recall@k, MRR, and the false refusal and false acceptance rates
+- Calibrate the relevance floor from that distribution instead of from anecdotes
+- Try structure-aware chunking and keep it only if the numbers improve
 
 ## Blockers
 None.
@@ -77,8 +84,9 @@ None.
 - Deployment target: Docker image + Neon/Supabase (free pgvector)
 
 ## Verification
-`uv run pytest` 112 passed (10 against a live pgvector), `uv run pytest -m model` 8 passed
-against the real embedding model, `uv run ruff check .` clean,
+`uv run pytest` 166 passed (10 against a live pgvector), `uv run pytest -m model` 8 passed
+against the real embedding model, `uv run pytest -m llm` 5 passed against the hosted model
+including the prompt-injection case, `uv run ruff check .` clean,
 `uv run ruff format --check .` clean, `uv run mypy app` clean.
 Unit tests run with no database, no network and no provider credentials; integration tests
 skip themselves when no database is reachable.
@@ -106,6 +114,16 @@ skip themselves when no database is reachable.
 - `intfloat/multilingual-e5-small` is not available in fastembed, so the default model is
   `paraphrase-multilingual-MiniLM-L12-v2`. It is symmetric, so the e5 prefixes had to become
   model-dependent instead of unconditional.
+- `gemini-2.5-flash` returns 404 for this key: withdrawn for new users. The model list and
+  the set of callable models are not the same thing.
+- `gemini-3.8-flash` returned 503 repeatedly during verification while `gemini-3.6-flash`
+  served the same requests. The fallback chain turned what would have been an outage into a
+  slower answer.
+- An unhealthy model in the chain burned the full 60 second timeout before the next was tried,
+  so the timeout is now 30 seconds.
+- A question whose answer was in the document was refused: the passage shared a chunk with
+  injected instruction text, which diluted the chunk enough to fall under the floor. A false
+  refusal, and evidence that chunk composition and the floor cannot be calibrated separately.
 - Open, for the evaluation milestone: chunks can span two sections. Asked about expense
   reimbursement, the system ranked the chunk containing that section third, behind two that do
   not cover it, because it shares a chunk with two unrelated sections. Not fixed yet on
@@ -113,4 +131,4 @@ skip themselves when no database is reachable.
   threshold on one.
 
 ## Last Updated
-2026-09-22 - milestone 3 complete
+2026-09-22 - milestone 4 complete, MVP pipeline verified against the real providers
