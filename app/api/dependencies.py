@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from app.chunking.chunker import ChunkingConfig
 from app.config import Settings, get_settings
-from app.db.repository import SqlDocumentRepository
+from app.db.repository import SqlChunkSearchRepository, SqlDocumentRepository
 from app.db.session import get_session_factory
 from app.embeddings.factory import build_embedding_provider
 from app.ingestion.service import DocumentIngestionService
+from app.retrieval.service import RetrievalService
 
 
 def get_app_settings() -> Settings:
@@ -25,4 +26,17 @@ def get_ingestion_service() -> DocumentIngestionService:
         repository=SqlDocumentRepository(get_session_factory(settings)),
         embeddings=build_embedding_provider(settings),
         chunking=ChunkingConfig.from_settings(settings),
+    )
+
+
+def get_retrieval_service() -> RetrievalService:
+    """Assemble the retrieval pipeline from configuration."""
+    settings = get_settings()
+    session_factory = get_session_factory(settings)
+    return RetrievalService(
+        documents=SqlDocumentRepository(session_factory),
+        chunks=SqlChunkSearchRepository(session_factory),
+        embeddings=build_embedding_provider(settings),
+        top_k=settings.retrieval_top_k,
+        min_relevance_score=settings.min_relevance_score,
     )

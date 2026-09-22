@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import ChunkRecord, DocumentRecord, DocumentStatus
 from app.ingestion.service import EmbeddedChunk, StoredDocument
+from app.retrieval.models import ScoredChunk
 
 
 class SqlDocumentRepository:
@@ -141,3 +142,46 @@ class SqlDocumentRepository:
             failure_reason=record.failure_reason,
             created_at=record.created_at,
         )
+
+
+class SqlChunkSearchRepository:
+    """Nearest-neighbour search over the chunks of one document.
+
+    Ordering by cosine distance is what the HNSW index on the embedding column is built for.
+    Distance is converted to similarity here so the rest of the system compares scores where
+    larger means closer, which is the direction every threshold is written in.
+    """
+
+    def __init__(self, session_factory: Callable[[], Session]) -> None:
+        self._session_factory = session_factory
+
+    def search(
+        self,
+        document_id: uuid.UUID,
+        query_vector: list[float],
+        limit: int,
+    ) -> list[ScoredChunk]:
+        distance = ChunkRecord.embedding.cosine_distance(query_vector)
+
+        with self._session_factory() as session:
+            rows = session.execute(
+                select(ChunkRecord, distance.label("distance"))
+                .where(ChunkRecord.document_id == document_id)
+                .order_by(distance)
+                .limit(limit)
+            ).all()
+
+        return [
+            ScoredChunk(
+                chunk_id=record.id,
+                document_id=record.document_id,
+                index=record.index,
+                text=record.text,
+                char_start=record.char_start,
+                char_end=record.char_end,
+                page_start=record.page_start,
+                page_end=record.page_end,
+                score=1.0 - float(chunk_distance),
+            )
+            for record, chunk_distance in rows
+        ]

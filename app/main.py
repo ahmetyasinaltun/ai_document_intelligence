@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from app.api.documents import router as documents_router
+from app.api.search import router as search_router
 from app.config import Settings, get_settings
 from app.embeddings.factory import validate_chunking_fits_model
 
@@ -32,6 +33,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return HealthResponse(status="ok", environment=resolved.environment)
 
     app.include_router(documents_router)
+    app.include_router(search_router)
 
     return app
 

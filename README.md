@@ -8,8 +8,8 @@ The interesting part is not the question-answering. It is that every answer can 
 a character range in the source document, and that the system says "insufficient evidence"
 instead of inventing one when the document does not contain the answer.
 
-> **Status: in progress.** Upload, extraction, chunking, embedding and vector storage work
-> end to end. Retrieval, answer generation and evaluation are not built yet. See
+> **Status: in progress.** Upload, extraction, chunking, embedding, vector storage and
+> retrieval work end to end. Answer generation and evaluation are not built yet. See
 > [PROGRESS.md](PROGRESS.md).
 
 ## Pipeline
@@ -84,7 +84,17 @@ the existing document instead of spending embedding work on it again.
 Uploaded bytes are never written to disk. They are parsed in memory and only the extracted
 text is stored, which removes path traversal and unsafe filenames as a class of problem.
 
-### The relevance floor is provisional
+### Retrieval reports what it rejected
+
+A search has three outcomes, kept apart because they call for different answers: evidence was
+found, the document has content but none of it is relevant, or there was nothing to search at
+all. A question the document does not cover returns `low_relevance` and an empty source list
+rather than the closest passage available, because passing weak matches off as evidence is how
+a grounded system starts inventing answers.
+
+Every response carries the retrieval metadata too: how many candidates were considered, the
+best score among them, and the floor they were judged against. Without it a weak result is
+indistinguishable from a broken pipeline.
 
 A retrieved chunk counts as evidence only above `APP_MIN_RELEVANCE_SCORE`. The current value
 of 0.35 comes from measurements on a small sample, where a question whose answer was absent
@@ -128,6 +138,7 @@ enough to exercise the pipeline but not to judge retrieval quality.
 | ------ | ------------------- | ------------------------------------------------------------ |
 | `POST` | `/documents`        | Upload a document; `202` when accepted, `200` if already known |
 | `GET`  | `/documents/{id}`   | Ingestion status, page count, chunk count, failure reason     |
+| `POST` | `/documents/{id}/search` | Passages bearing on a question, with sources and metadata |
 | `GET`  | `/health`           | Liveness                                                      |
 
 ## Development
@@ -157,6 +168,7 @@ app/
   api/              request validation, routing, response shapes
   ingestion/        upload -> normalized text -> chunks -> embeddings, and the repository port
   chunking/         normalized text -> overlapping, page-aware chunks
+  retrieval/        question -> scored passages, the relevance floor, source references
   embeddings/       one provider interface: local model, deterministic hashing, and the factory
   db/               schema, sessions, and the SQL repository
 migrations/         Alembic revisions
@@ -179,3 +191,7 @@ tests/
 - Chunk sizes are measured with an estimator rather than the embedding model's own tokenizer,
   which is why the configured maximum stays well under the model's real limit.
 - The relevance floor has not been calibrated against a real evaluation set yet.
+- Chunks can span two sections of a document, which dilutes them. Asked about expense
+  reimbursement, the system ranked the chunk containing that section below two that do not
+  cover it. Whether to split on document structure is a decision for the evaluation
+  milestone, not for anecdotes.

@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 from app.db.models import DocumentStatus
 from app.ingestion.service import EmbeddedChunk, StoredDocument
+from app.retrieval.models import ScoredChunk
 
 
 class InMemoryDocumentRepository:
@@ -81,3 +82,37 @@ class InMemoryDocumentRepository:
         status = changes.get("status")
         if isinstance(status, DocumentStatus):
             self.status_history.append((document_id, status))
+
+
+class InMemoryChunkSearch:
+    """Brute-force cosine search over whatever the in-memory repository stored.
+
+    Vectors are normalized, so the dot product is the cosine similarity. Scanning everything is
+    fine here: the point is to exercise retrieval decisions, not index performance.
+    """
+
+    def __init__(self, repository: InMemoryDocumentRepository) -> None:
+        self._repository = repository
+
+    def search(
+        self,
+        document_id: uuid.UUID,
+        query_vector: list[float],
+        limit: int,
+    ) -> list[ScoredChunk]:
+        scored = [
+            ScoredChunk(
+                chunk_id=uuid.uuid4(),
+                document_id=document_id,
+                index=item.chunk.index,
+                text=item.chunk.text,
+                char_start=item.chunk.char_start,
+                char_end=item.chunk.char_end,
+                page_start=item.chunk.page_start,
+                page_end=item.chunk.page_end,
+                score=sum(a * b for a, b in zip(query_vector, item.embedding, strict=True)),
+            )
+            for item in self._repository.chunks.get(document_id, [])
+        ]
+        scored.sort(key=lambda chunk: chunk.score, reverse=True)
+        return scored[:limit]

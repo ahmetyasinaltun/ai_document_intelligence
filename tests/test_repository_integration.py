@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.chunking.chunker import TextChunk
 from app.db.models import ChunkRecord, DocumentRecord, DocumentStatus
-from app.db.repository import SqlDocumentRepository
+from app.db.repository import SqlChunkSearchRepository, SqlDocumentRepository
 from app.db.session import get_session_factory
 from app.embeddings.hashing import HashingEmbedder
 from app.ingestion.service import EmbeddedChunk
@@ -224,3 +224,75 @@ class TestVectorSearch:
 
         assert best is not None
         assert "revenue" in best.text
+
+
+class TestSqlChunkSearchRepository:
+    def test_the_closest_chunk_comes_first_with_a_similarity_score(
+        self,
+        repository: SqlDocumentRepository,
+        cleanup: list[uuid.UUID],
+        session_factory: Callable[[], Session],
+    ) -> None:
+        document_id = create_document(repository, cleanup, suffix="vector-search")
+        repository.store_extraction(
+            document_id,
+            text="irrelevant",
+            page_count=1,
+            chunks=make_chunks(
+                [
+                    "The annual revenue of the company grew last year.",
+                    "Cats sleep for most of the day.",
+                ]
+            ),
+        )
+        search = SqlChunkSearchRepository(session_factory)
+
+        results = search.search(
+            document_id, EMBEDDER.embed_query("annual revenue of the company"), limit=2
+        )
+
+        assert len(results) == 2
+        assert "revenue" in results[0].text
+        assert results[0].score > results[1].score
+        assert 0.0 <= results[0].score <= 1.0
+
+    def test_the_limit_is_respected(
+        self,
+        repository: SqlDocumentRepository,
+        cleanup: list[uuid.UUID],
+        session_factory: Callable[[], Session],
+    ) -> None:
+        document_id = create_document(repository, cleanup, suffix="vector-limit")
+        repository.store_extraction(
+            document_id,
+            text="irrelevant",
+            page_count=1,
+            chunks=make_chunks([f"Passage number {index}." for index in range(5)]),
+        )
+        search = SqlChunkSearchRepository(session_factory)
+
+        results = search.search(document_id, EMBEDDER.embed_query("passage"), limit=2)
+
+        assert len(results) == 2
+
+    def test_search_is_scoped_to_one_document(
+        self,
+        repository: SqlDocumentRepository,
+        cleanup: list[uuid.UUID],
+        session_factory: Callable[[], Session],
+    ) -> None:
+        # One document must never answer with another document's passages.
+        mine = create_document(repository, cleanup, suffix="vector-mine")
+        other = create_document(repository, cleanup, suffix="vector-other")
+        repository.store_extraction(
+            mine, text="x", page_count=1, chunks=make_chunks(["The annual revenue grew."])
+        )
+        repository.store_extraction(
+            other, text="y", page_count=1, chunks=make_chunks(["The annual revenue grew."])
+        )
+        search = SqlChunkSearchRepository(session_factory)
+
+        results = search.search(mine, EMBEDDER.embed_query("annual revenue"), limit=10)
+
+        assert len(results) == 1
+        assert results[0].document_id == mine

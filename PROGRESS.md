@@ -1,11 +1,11 @@
 # Progress
 
 ## Current Phase
-Milestone 2 complete: persistence, embeddings and the upload endpoint
+Milestone 3 complete: retrieval
 
 ## Status
-Upload, extraction, chunking, embedding and vector storage work end to end.
-Retrieval, answer generation and evaluation not started.
+A question against an ingested document returns scored passages with source
+references. Answer generation and evaluation not started.
 
 ## Completed
 - Core RAG/document-intelligence goal defined
@@ -29,15 +29,22 @@ Retrieval, answer generation and evaluation not started.
   vectors, real pgvector search, Turkish and English questions
 - Chunk size is now derived from the embedding model's input limit and checked at startup
 - Prefix strategy chosen by model family, since e5 wants markers and MiniLM does not
+- Retrieval: vector search scoped to one document, configurable top-k, relevance floor applied
+  in the service so rejected candidates stay visible
+- Three explicit outcomes: evidence found, low relevance, no matches
+- Source references in the shape the citation contract fixed, snippets included
+- Retrieval metadata returned on every search: candidates considered, best score, floor
+- POST /documents/{id}/search, with 404 for unknown, 409 for not-yet-searchable, 422 for a
+  blank or overlong question
 
 ## Current Task
-Milestone 3: retrieval.
+Milestone 4: grounded answer generation.
 
 ## Next
-- Vector search over chunks with configurable top-k and a relevance floor
-- Explicit no-result and low-relevance handling
-- Retrieval metadata in the response during development
-- Retrieval tests using the deterministic embedding provider
+- Generation provider adapter with a fake implementation for tests
+- Prompt that separates instructions from document content and treats the content as evidence
+- Refuse to answer when retrieval reports low relevance or no matches
+- Answer plus source references, validated before it is returned
 
 ## Blockers
 None.
@@ -70,7 +77,7 @@ None.
 - Deployment target: Docker image + Neon/Supabase (free pgvector)
 
 ## Verification
-`uv run pytest` 84 passed (7 against a live pgvector), `uv run pytest -m model` 8 passed
+`uv run pytest` 112 passed (10 against a live pgvector), `uv run pytest -m model` 8 passed
 against the real embedding model, `uv run ruff check .` clean,
 `uv run ruff format --check .` clean, `uv run mypy app` clean.
 Unit tests run with no database, no network and no provider credentials; integration tests
@@ -99,6 +106,11 @@ skip themselves when no database is reachable.
 - `intfloat/multilingual-e5-small` is not available in fastembed, so the default model is
   `paraphrase-multilingual-MiniLM-L12-v2`. It is symmetric, so the e5 prefixes had to become
   model-dependent instead of unconditional.
+- Open, for the evaluation milestone: chunks can span two sections. Asked about expense
+  reimbursement, the system ranked the chunk containing that section third, behind two that do
+  not cover it, because it shares a chunk with two unrelated sections. Not fixed yet on
+  purpose: changing chunking strategy on one anecdote is the same mistake as calibrating a
+  threshold on one.
 
 ## Last Updated
-2026-09-22 - milestone 2 complete, local model verified end to end
+2026-09-22 - milestone 3 complete
