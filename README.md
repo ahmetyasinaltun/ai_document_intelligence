@@ -8,9 +8,9 @@ The interesting part is not the question-answering. It is that every answer can 
 a character range in the source document, and that the system says "insufficient evidence"
 instead of inventing one when the document does not contain the answer.
 
-> **Status: in progress.** The full pipeline works end to end: upload, extraction,
-> chunking, embedding, vector storage, retrieval and grounded answers with sources.
-> Evaluation is next. See [PROGRESS.md](PROGRESS.md).
+> **Status: MVP complete.** Upload, extraction, chunking, embedding, vector storage,
+> retrieval, grounded answers with sources, and a labelled evaluation set that the chunking
+> strategy and the relevance floor were both decided from. See [PROGRESS.md](PROGRESS.md).
 
 ## Pipeline
 
@@ -49,8 +49,14 @@ model never saw.
 
 ### Chunking
 
-Documents are split into overlapping chunks of roughly 100 estimated tokens with a 20-token
-overlap, assembled from sentences.
+Documents are split at their own section headings, then into overlapping chunks of roughly
+100 estimated tokens with a 20-token overlap, assembled from sentences.
+
+- **Section boundaries first.** A chunk never spans two headings. This was not a guess: with
+  chunks packed purely by token count, the passage answering a question shared a chunk with
+  unrelated sections and ranked below chunks that did not answer it at all. Measured on the
+  evaluation set, respecting sections moved mean reciprocal rank from 0.804 to 0.949 and the
+  count of questions answered by the top chunk from 15/23 to 21/23.
 
 - **100 tokens** because the embedding model reads 128 and silently discards the rest. This is
   not a tuning knob: an oversized chunk embeds without error, stores without error, and simply
@@ -96,12 +102,71 @@ Every response carries the retrieval metadata too: how many candidates were cons
 best score among them, and the floor they were judged against. Without it a weak result is
 indistinguishable from a broken pipeline.
 
-A retrieved chunk counts as evidence only above `APP_MIN_RELEVANCE_SCORE`. The current value
-of 0.35 comes from measurements on a small sample, where a question whose answer was absent
-scored 0.06 and correct matches started around 0.53. It errs on the permissive side on
-purpose: refusing to answer when the evidence is there is worse than passing a weak passage to
-a model that is itself instructed to say when the context does not support an answer. The
-number still has to be calibrated against the evaluation set.
+### The relevance floor, and why it is low
+
+The floor was calibrated by sweeping every value against the labelled set and counting the
+cost in both directions:
+
+| floor | answerable questions refused | unanswerable questions accepted |
+| ----- | ---------------------------- | ------------------------------- |
+| 0.20  | 0 of 23                      | 4 of 4                          |
+| 0.25  | 1                            | 3                               |
+| 0.35  | 5                            | 3                               |
+| 0.50  | 9                            | 2                               |
+| 0.60  | 15                           | 0                               |
+
+There is no value that separates the two. Reaching zero false acceptances costs 15 of 23
+correct answers, because the score distributions overlap: 0.53 mean for questions the document
+answers, 0.41 for questions it does not.
+
+So the floor is deliberately permissive at 0.25 and the model makes the final call. That is
+measured, not assumed: running the full pipeline end to end, **all four unanswerable questions
+were declined** and **no answer was produced from a passage that did not support it**.
+
+The two defences are independent, and the cheap one runs first only to filter obvious noise.
+
+### Evaluation
+
+`evaluation/dataset.json` holds three documents written for this project and 27 questions, 23
+answerable and 4 not. Hard cases are deliberate: a question whose wording shares almost no
+vocabulary with the passage, a Turkish question against an English document, a question needing
+the right bracket of a table rather than the right section, and plausible questions the
+documents simply do not cover.
+
+Each question is labelled with a distinctive phrase from the passage that answers it, never
+with a chunk id. That is what let the same labels compare two chunking strategies: labels tied
+to chunks would have moved with the thing being measured.
+
+```bash
+uv run python -m app.evaluation                      # retrieval metrics and the floor sweep
+uv run python -m app.evaluation --ignore-sections    # compare against structure-blind chunking
+uv run python -m app.evaluation --answers            # also run the model; spends quota
+```
+
+Current numbers, with the real embedding model and the hosted model:
+
+| metric | value |
+| ------ | ----- |
+| recall@10 | 1.000 |
+| mean reciprocal rank | 0.949 |
+| answered by the top chunk | 21 of 23 |
+| groundedness (answered from the labelled passage) | 0.913 |
+| answers from unsupported passages | 0 |
+| unanswerable questions correctly declined | 4 of 4 |
+
+#### Failure cases
+
+Two questions are still refused when they should be answered, and both fail the same way: the
+question and the passage share almost no vocabulary.
+
+- *"Fişini kaybettiğim harcamayı geri alabilir miyim?"* against *"Belgesiz masraflar iade
+  edilmez."* — the document never says "fiş".
+- *"Bir yıl önceki yedeğime ulaşabilir miyim?"* against *"Doksan günü aşan yedekler otomatik
+  olarak silinir."* — answering requires arithmetic the retrieval step does not do.
+
+Both are ranked correctly by retrieval; they land just under the floor. They are the argument
+for the next enhancement rather than a reason to lower the floor further, since lowering it
+admits the unanswerable questions too.
 
 ### The model writes the answer, not the rules
 
@@ -210,6 +275,8 @@ app/
   chunking/         normalized text -> overlapping, page-aware chunks
   retrieval/        question -> scored passages, the relevance floor, source references
   generation/       evidence -> a validated answer, behind a provider chain with fallback
+  evaluation/       the labelled set, the metrics, and the runner that produced the numbers
+evaluation/         dataset.json: documents, questions, and the passage each should reach
   embeddings/       one provider interface: local model, deterministic hashing, and the factory
   db/               schema, sessions, and the SQL repository
 migrations/         Alembic revisions
@@ -231,10 +298,11 @@ tests/
   restart mid-ingestion leaves a document stuck in `processing`.
 - Chunk sizes are measured with an estimator rather than the embedding model's own tokenizer,
   which is why the configured maximum stays well under the model's real limit.
-- The relevance floor has not been calibrated against a real evaluation set yet. It has
-  already produced one false refusal in testing: a question whose answer was in the document
-  was declined because the passage shared a chunk with unrelated text.
-- Chunks can span two sections of a document, which dilutes them. Asked about expense
-  reimbursement, the system ranked the chunk containing that section below two that do not
-  cover it. Whether to split on document structure is a decision for the evaluation
-  milestone, not for anecdotes.
+- Two questions in the evaluation set are still refused although the document answers them.
+  Both share almost no vocabulary with the passage that answers them.
+- Heading detection is a heuristic over line shape, because extracted text keeps no
+  formatting. A document whose sections are not introduced by short lines gets no benefit
+  from it, and falls back to token-count chunking.
+- The evaluation set is small: 27 questions over 3 documents. It is large enough to have
+  settled two decisions and to have caught real regressions, and too small for any difference
+  of a point or two to mean anything.

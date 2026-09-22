@@ -17,6 +17,12 @@ _PARAGRAPH_BOUNDARY = re.compile(r"\n\s*\n")
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?…])\s+")
 _WORD_BOUNDARY = re.compile(r"\s+")
 
+# A heading in extracted text is a short standalone line without sentence punctuation. There
+# is no formatting left to rely on, so the shape of the line is the only signal available.
+MAX_HEADING_CHARACTERS = 80
+MAX_HEADING_WORDS = 10
+SENTENCE_ENDINGS = (".", "!", "?", ":", ";", ",")
+
 
 @dataclass(frozen=True)
 class ChunkingConfig:
@@ -40,6 +46,7 @@ class ChunkingConfig:
     max_tokens: int = 100
     overlap_tokens: int = 20
     min_tokens: int = 15
+    respect_sections: bool = True
 
     def __post_init__(self) -> None:
         if self.max_tokens <= 0:
@@ -55,6 +62,7 @@ class ChunkingConfig:
             max_tokens=settings.chunk_max_tokens,
             overlap_tokens=settings.chunk_overlap_tokens,
             min_tokens=settings.chunk_min_tokens,
+            respect_sections=settings.chunk_respect_sections,
         )
 
 
@@ -93,12 +101,13 @@ def chunk_document(
     if document.is_empty:
         return []
 
-    segments = _split_into_segments(document.text, resolved_config, counter)
-    if not segments:
-        return []
-
-    spans = _group_segments(segments, document.text, resolved_config, counter)
-    spans = _merge_undersized_tail(spans, document.text, resolved_config, counter)
+    spans: list[_Span] = []
+    for section in _split_into_sections(document.text, resolved_config):
+        segments = _split_into_segments(document.text, section, resolved_config, counter)
+        if not segments:
+            continue
+        grouped = _group_segments(segments, document.text, resolved_config, counter)
+        spans.extend(_merge_undersized_tail(grouped, document.text, resolved_config, counter))
 
     return [_build_chunk(index, span, document, counter) for index, span in enumerate(spans)]
 
@@ -123,10 +132,11 @@ def _build_chunk(
 
 def _split_into_segments(
     text: str,
+    section: _Span,
     config: ChunkingConfig,
     counter: TokenCounter,
 ) -> list[_Span]:
-    """Break the text down to sentences, the unit chunks are assembled from.
+    """Break one section down to sentences, the unit chunks are assembled from.
 
     Sentences are used even when a paragraph would already fit in a chunk. Grouping by whole
     paragraphs would make ``overlap_tokens`` meaningless, because the smallest piece that
@@ -134,10 +144,69 @@ def _split_into_segments(
     configured budget.
     """
     segments: list[_Span] = []
-    for paragraph in _split_on(text, _PARAGRAPH_BOUNDARY, _Span(0, len(text))):
+    for paragraph in _split_on(text, _PARAGRAPH_BOUNDARY, section):
         for sentence in _split_on(text, _SENTENCE_BOUNDARY, paragraph):
             _split_oversized(text, sentence, config, counter, segments)
     return segments
+
+
+def _split_into_sections(text: str, config: ChunkingConfig) -> list[_Span]:
+    """Divide the document at its headings, so no chunk covers two topics.
+
+    Measured on the evaluation set, a chunk that spans two sections dilutes both: the passage
+    answering a question shares its vector with unrelated material and ranks below passages
+    that do not answer it at all. Cutting at headings costs nothing when a document has none,
+    because the whole text is then a single section.
+
+    A heading is recognised structurally, since extracted text carries no formatting: a short
+    first line, a handful of words, no sentence-ending punctuation. The heading stays with the
+    section it introduces, which also puts its wording into the chunk that answers questions
+    about that section.
+    """
+    whole = _Span(0, len(text))
+    if not config.respect_sections:
+        return [whole]
+
+    paragraphs = _split_on(text, _PARAGRAPH_BOUNDARY, whole)
+    if not paragraphs:
+        return [whole]
+
+    sections: list[_Span] = []
+    start = paragraphs[0].start
+    previous_end = paragraphs[0].end
+    has_body = False
+
+    for paragraph in paragraphs:
+        opens_section = _starts_with_heading(text, paragraph)
+
+        if opens_section and has_body:
+            sections.append(_Span(start, previous_end))
+            start = paragraph.start
+            has_body = False
+
+        # A heading with nothing under it, such as a document title standing above the first
+        # real heading, belongs to the section that follows rather than forming one alone.
+        if not opens_section or _has_more_than_one_line(text, paragraph):
+            has_body = True
+
+        previous_end = paragraph.end
+
+    sections.append(_Span(start, previous_end))
+    return sections
+
+
+def _starts_with_heading(text: str, span: _Span) -> bool:
+    first_line = text[span.start : span.end].split("\n", 1)[0].rstrip()
+
+    if not first_line or len(first_line) > MAX_HEADING_CHARACTERS:
+        return False
+    if len(first_line.split()) > MAX_HEADING_WORDS:
+        return False
+    return not first_line.endswith(SENTENCE_ENDINGS)
+
+
+def _has_more_than_one_line(text: str, span: _Span) -> bool:
+    return "\n" in text[span.start : span.end].strip()
 
 
 def _split_oversized(

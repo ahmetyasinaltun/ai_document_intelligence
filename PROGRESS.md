@@ -1,11 +1,11 @@
 # Progress
 
 ## Current Phase
-Milestone 4 complete: grounded answer generation
+Milestone 5 complete: evaluation, and the two decisions it settled
 
 ## Status
-The MVP pipeline runs end to end against the real model, the real database and
-the real hosted LLM. Evaluation is the remaining MVP requirement.
+MVP complete. Every stage runs against the real providers, and the chunking
+strategy and relevance floor were both chosen from measurements.
 
 ## Completed
 - Core RAG/document-intelligence goal defined
@@ -43,15 +43,22 @@ the real hosted LLM. Evaluation is the remaining MVP requirement.
 - No model call at all when retrieval finds no evidence
 - Citations mapped back to retrieved passages; invented ids discarded, uncited answers refused
 - POST /documents/{id}/ask, with 503 when every model in the chain is unavailable
+- Evaluation set: 3 documents, 27 questions (23 answerable), labelled by passage text rather
+  than by chunk id so the labels survive a change of chunking strategy
+- Metrics: recall@k, MRR, rank-1 count, false refusals and acceptances, a full threshold sweep,
+  and an end-to-end answering pass measuring groundedness and refusal accuracy
+- Structure-aware chunking adopted on the evidence: MRR 0.804 to 0.949, rank-1 15/23 to 21/23
+- Relevance floor calibrated to 0.25 from the sweep, with the model as the second defence
 
 ## Current Task
-Milestone 5: evaluation, then the chunking decision it unblocks.
+MVP complete. Next work is optional enhancement, measured against the same set.
 
 ## Next
-- Evaluation set: realistic questions with the section that answers each, plus hard cases
-- Retrieval metrics: recall@k, MRR, and the false refusal and false acceptance rates
-- Calibrate the relevance floor from that distribution instead of from anecdotes
-- Try structure-aware chunking and keep it only if the numbers improve
+- Hybrid search (BM25 with the Postgres Turkish configuration, fused with vector scores),
+  aimed at the two remaining failures where question and passage share no vocabulary
+- Query rewriting as the cheaper alternative to try first
+- Reranking only if the numbers show the right chunk is retrieved but mis-ranked
+- A small UI, once the backend numbers are settled
 
 ## Blockers
 None.
@@ -84,7 +91,7 @@ None.
 - Deployment target: Docker image + Neon/Supabase (free pgvector)
 
 ## Verification
-`uv run pytest` 166 passed (10 against a live pgvector), `uv run pytest -m model` 8 passed
+`uv run pytest` 189 passed (10 against a live pgvector), `uv run pytest -m model` 8 passed
 against the real embedding model, `uv run pytest -m llm` 5 passed against the hosted model
 including the prompt-injection case, `uv run ruff check .` clean,
 `uv run ruff format --check .` clean, `uv run mypy app` clean.
@@ -124,11 +131,16 @@ skip themselves when no database is reachable.
 - A question whose answer was in the document was refused: the passage shared a chunk with
   injected instruction text, which diluted the chunk enough to fall under the floor. A false
   refusal, and evidence that chunk composition and the floor cannot be calibrated separately.
-- Open, for the evaluation milestone: chunks can span two sections. Asked about expense
-  reimbursement, the system ranked the chunk containing that section third, behind two that do
-  not cover it, because it shares a chunk with two unrelated sections. Not fixed yet on
-  purpose: changing chunking strategy on one anecdote is the same mistake as calibrating a
-  threshold on one.
+- Closed by measurement: chunks spanning two sections cost 0.145 of mean reciprocal rank.
+  Fixed by cutting at headings, and the fix is now covered by tests.
+- The first chunk-size sweep included sizes above the embedding model's input limit, because
+  the evaluation CLI bypassed the startup validation. Those configurations scored better,
+  which is exactly how a measurement artifact is convincing. The CLI now enforces the limit.
+- The first attempt at heading detection found nothing: it assumed a heading was its own
+  paragraph, while in these documents the heading is the first line of the same block.
+- Two questions remain refused although the document answers them. Both share almost no
+  vocabulary with the passage. Lowering the floor further would admit the unanswerable
+  questions as well, so this is an argument for hybrid search, not for a smaller number.
 
 ## Last Updated
-2026-09-22 - milestone 4 complete, MVP pipeline verified against the real providers
+2026-09-22 - milestone 5 complete, MVP done and measured

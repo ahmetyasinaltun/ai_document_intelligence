@@ -33,14 +33,18 @@ class Settings(BaseSettings):
     chunk_overlap_tokens: int = Field(default=20, ge=0)
     chunk_min_tokens: int = Field(default=15, ge=0)
 
-    # Retrieval. The floor is provisional and has to be calibrated against the evaluation
-    # set. Measured on real chunks, a question whose answer is absent scored 0.06 while
-    # correct matches ranged from 0.53 upward, so the value sits between those. It errs on
-    # the permissive side deliberately: refusing to answer when the evidence is present is
-    # worse than passing a weak passage to a model that is itself instructed to say when the
-    # context does not support an answer.
+    # Keep chunk boundaries on the document's own section boundaries. Turn it off to measure
+    # the alternative; the evaluation set is what decided the default.
+    chunk_respect_sections: bool = True
+
+    # Retrieval. The floor was calibrated on the evaluation set, and the sweep showed no
+    # value that separates answerable from unanswerable questions: reaching zero false
+    # acceptances needs 0.60, which loses 15 of 23 answerable questions. So the floor is
+    # deliberately permissive and the model makes the final call. Measured end to end at
+    # 0.25: all four unanswerable questions were declined, and no answer was given from a
+    # passage that did not support it.
     retrieval_top_k: int = Field(default=5, gt=0)
-    min_relevance_score: float = Field(default=0.35, ge=0.0, le=1.0)
+    min_relevance_score: float = Field(default=0.25, ge=0.0, le=1.0)
 
     # Provider boundaries. Tests always run against the fake adapters.
     embedding_provider: EmbeddingProvider = "local"

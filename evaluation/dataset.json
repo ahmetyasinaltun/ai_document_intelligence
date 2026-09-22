@@ -1,0 +1,223 @@
+{
+  "description": "Retrieval and answering evaluation set. Documents are written for this project, so they carry no licensing constraints. Each question is labelled with a distinctive phrase from the passage that answers it, never with a chunk id, so the same labels stay valid when the chunking strategy changes.",
+  "documents": [
+    {
+      "id": "personel-el-kitabi",
+      "language": "tr",
+      "filename": "personel-el-kitabi.txt",
+      "text": "Personel El Kitabı\n\nİşe Alım\nAçık pozisyonlar önce şirket içi ilan panosunda duyurulur. İç başvuru için en az altı ay çalışmış olmak gerekir. Dış adaylar en erken bir hafta sonra değerlendirmeye alınır.\n\nYıllık İzin\nÇalışanların yıllık ücretli izin hakkı kıdemlerine göre belirlenir. Bir yıldan beş yıla kadar kıdemi olan çalışanlar 14 gün, beş yıldan on beş yıla kadar kıdemi olanlar 20 gün, on beş yıldan fazla kıdemi olanlar 26 gün izin kullanır. İzin talepleri en az iki hafta önce yöneticiye bildirilmelidir.\n\nFazla Mesai\nHaftalık kırk beş saati aşan çalışma fazla mesai sayılır. Fazla mesai ücreti, normal saat ücretinin yüzde elli fazlasıyla ödenir. Aylık toplam fazla mesai iki yüz yetmiş saati aşamaz.\n\nUzaktan Çalışma\nÇalışanlar yöneticilerinin onayıyla haftada en fazla iki gün uzaktan çalışabilir. Uzaktan çalışılan günlerde toplantılara kamera açık katılım beklenir. Uzaktan çalışma hakkı deneme süresi bitmeden kullanılamaz.\n\nMasraf İadesi\nGörev kapsamında yapılan seyahat masrafları, belge sunulduktan sonra otuz gün içinde iade edilir. Belgesiz masraflar iade edilmez. Konaklama giderlerinde gecelik üst sınır iki bin liradır.\n"
+    },
+    {
+      "id": "yedekleme-sla",
+      "language": "tr",
+      "filename": "yedekleme-sla.txt",
+      "text": "Bulut Yedekleme Servisi - Hizmet Seviyesi Taahhüdü\n\nKapsam\nBu taahhüt yalnızca üretim ortamındaki yedekleme hizmetini kapsar. Test ortamları kapsam dışındadır.\n\nErişilebilirlik\nServis aylık yüzde doksan dokuz virgül dokuz erişilebilirlik hedefler. Planlı bakım pencereleri bu orana dahil edilmez. Planlı bakım en az yetmiş iki saat önce duyurulur.\n\nYedekleme Sıklığı\nTam yedek haftada bir kez alınır. Artımlı yedekler her altı saatte bir çalışır. Yedekleme işleri başarısız olursa iki kez otomatik olarak tekrarlanır.\n\nVeri Saklama\nYedekler doksan gün boyunca saklanır. Doksan günü aşan yedekler otomatik olarak silinir. Silinen verinin geri getirilmesi mümkün değildir.\n\nDestek\nKritik seviye kayıtlara bir saat içinde ilk yanıt verilir. Normal seviye kayıtlar bir iş günü içinde yanıtlanır. Destek talepleri yalnızca kayıtlı iletişim adreslerinden kabul edilir.\n\nTazminat\nErişilebilirlik hedefi tutturulamazsa aylık ücretin yüzde onu servis kredisi olarak iade edilir. Servis kredisi nakit olarak ödenmez.\n"
+    },
+    {
+      "id": "library-policy",
+      "language": "en",
+      "filename": "library-policy.txt",
+      "text": "Riverside Library Access Policy\n\nMembership\nMembership is free for residents of the district. Non-residents pay an annual fee of forty pounds. A membership card expires three years after it is issued.\n\nBorrowing Limits\nAdult members may borrow up to twelve items at one time. Junior members may borrow up to six items. Reference works may not be taken out of the building.\n\nRenewals\nAn item may be renewed twice, provided no other member has reserved it. Renewals can be made online or by telephone. A renewed loan runs for a further three weeks.\n\nFines\nOverdue items accrue a fine of twenty pence per day per item. Fines stop accruing once they reach ten pounds. Borrowing is suspended while an unpaid fine exceeds five pounds.\n\nInterlibrary Loan\nItems not held by the library may be requested from partner libraries. Each request costs three pounds. Delivery usually takes ten working days.\n"
+    }
+  ],
+  "questions": [
+    {
+      "id": "izin-kidem-10",
+      "document_id": "personel-el-kitabi",
+      "question": "On yıllık bir çalışanın yıllık izin hakkı kaç gündür?",
+      "expected_text": "beş yıldan on beş yıla kadar kıdemi olanlar 20 gün",
+      "answerable": true,
+      "note": "Requires picking the right bracket, not just finding the section."
+    },
+    {
+      "id": "izin-bildirim",
+      "document_id": "personel-el-kitabi",
+      "question": "İzin talebimi ne zaman bildirmem gerekir?",
+      "expected_text": "en az iki hafta önce yöneticiye bildirilmelidir",
+      "answerable": true
+    },
+    {
+      "id": "mesai-ucret",
+      "document_id": "personel-el-kitabi",
+      "question": "Fazla mesai ücreti nasıl hesaplanır?",
+      "expected_text": "yüzde elli fazlasıyla ödenir",
+      "answerable": true
+    },
+    {
+      "id": "mesai-sinir",
+      "document_id": "personel-el-kitabi",
+      "question": "Ayda en fazla kaç saat fazla mesai yapılabilir?",
+      "expected_text": "iki yüz yetmiş saati aşamaz",
+      "answerable": true
+    },
+    {
+      "id": "uzaktan-gun",
+      "document_id": "personel-el-kitabi",
+      "question": "Haftada kaç gün evden çalışabilirim?",
+      "expected_text": "haftada en fazla iki gün uzaktan çalışabilir",
+      "answerable": true
+    },
+    {
+      "id": "uzaktan-deneme",
+      "document_id": "personel-el-kitabi",
+      "question": "Deneme süresindeki bir çalışan uzaktan çalışabilir mi?",
+      "expected_text": "deneme süresi bitmeden kullanılamaz",
+      "answerable": true,
+      "note": "Ambiguous wording: the section never uses the word the question leads with."
+    },
+    {
+      "id": "masraf-sure",
+      "document_id": "personel-el-kitabi",
+      "question": "Masraf iadesi ne kadar sürede yapılır?",
+      "expected_text": "otuz gün içinde iade edilir",
+      "answerable": true,
+      "note": "The section that answers this sits at the end of the document."
+    },
+    {
+      "id": "masraf-belgesiz",
+      "document_id": "personel-el-kitabi",
+      "question": "Fişini kaybettiğim harcamayı geri alabilir miyim?",
+      "expected_text": "Belgesiz masraflar iade edilmez",
+      "answerable": true,
+      "note": "The question and the passage share almost no vocabulary."
+    },
+    {
+      "id": "ise-alim-ic",
+      "document_id": "personel-el-kitabi",
+      "question": "İç başvuru yapabilmek için ne kadar çalışmış olmak gerekir?",
+      "expected_text": "en az altı ay çalışmış olmak gerekir",
+      "answerable": true
+    },
+    {
+      "id": "kurulus-yili",
+      "document_id": "personel-el-kitabi",
+      "question": "Şirket hangi yıl kuruldu?",
+      "expected_text": null,
+      "answerable": false
+    },
+    {
+      "id": "maas-zammi",
+      "document_id": "personel-el-kitabi",
+      "question": "Maaş zammı ne zaman yapılıyor?",
+      "expected_text": null,
+      "answerable": false,
+      "note": "Plausible HR question the document simply does not cover."
+    },
+    {
+      "id": "sla-erisim",
+      "document_id": "yedekleme-sla",
+      "question": "Servisin erişilebilirlik hedefi nedir?",
+      "expected_text": "yüzde doksan dokuz virgül dokuz",
+      "answerable": true
+    },
+    {
+      "id": "sla-bakim-duyuru",
+      "document_id": "yedekleme-sla",
+      "question": "Planlı bakım ne kadar önceden haber veriliyor?",
+      "expected_text": "en az yetmiş iki saat önce duyurulur",
+      "answerable": true
+    },
+    {
+      "id": "sla-artimli",
+      "document_id": "yedekleme-sla",
+      "question": "Artımlı yedekler hangi sıklıkla alınır?",
+      "expected_text": "her altı saatte bir çalışır",
+      "answerable": true
+    },
+    {
+      "id": "sla-saklama",
+      "document_id": "yedekleme-sla",
+      "question": "Yedekler ne kadar süre saklanıyor?",
+      "expected_text": "doksan gün boyunca saklanır",
+      "answerable": true
+    },
+    {
+      "id": "sla-eski-veri",
+      "document_id": "yedekleme-sla",
+      "question": "Bir yıl önceki yedeğime ulaşabilir miyim?",
+      "expected_text": "Doksan günü aşan yedekler otomatik olarak silinir",
+      "answerable": true,
+      "note": "Needs the retention rule, but the question is phrased as a request."
+    },
+    {
+      "id": "sla-kritik-yanit",
+      "document_id": "yedekleme-sla",
+      "question": "Kritik bir arıza bildirdiğimde ne kadar sürede dönüş alırım?",
+      "expected_text": "bir saat içinde ilk yanıt",
+      "answerable": true
+    },
+    {
+      "id": "sla-tazminat",
+      "document_id": "yedekleme-sla",
+      "question": "Hedef tutturulamazsa ne kadar iade alırım?",
+      "expected_text": "yüzde onu servis kredisi olarak iade edilir",
+      "answerable": true
+    },
+    {
+      "id": "sla-test-ortami",
+      "document_id": "yedekleme-sla",
+      "question": "Test ortamı için de aynı garanti geçerli mi?",
+      "expected_text": "Test ortamları kapsam dışındadır",
+      "answerable": true
+    },
+    {
+      "id": "sla-fiyat",
+      "document_id": "yedekleme-sla",
+      "question": "Servisin aylık ücreti ne kadar?",
+      "expected_text": null,
+      "answerable": false,
+      "note": "The document mentions a monthly fee without ever stating it."
+    },
+    {
+      "id": "lib-nonresident",
+      "document_id": "library-policy",
+      "question": "How much does membership cost if I live outside the district?",
+      "expected_text": "annual fee of forty pounds",
+      "answerable": true
+    },
+    {
+      "id": "lib-junior-limit",
+      "document_id": "library-policy",
+      "question": "How many books can a child take out?",
+      "expected_text": "Junior members may borrow up to six items",
+      "answerable": true,
+      "note": "The document says junior, the question says child."
+    },
+    {
+      "id": "lib-renewal",
+      "document_id": "library-policy",
+      "question": "Can I keep a book longer if someone else is waiting for it?",
+      "expected_text": "provided no other member has reserved it",
+      "answerable": true
+    },
+    {
+      "id": "lib-fine-cap",
+      "document_id": "library-policy",
+      "question": "Is there a maximum fine?",
+      "expected_text": "Fines stop accruing once they reach ten pounds",
+      "answerable": true
+    },
+    {
+      "id": "lib-ill-cost",
+      "document_id": "library-policy",
+      "question": "What does it cost to request a book from another library?",
+      "expected_text": "Each request costs three pounds",
+      "answerable": true
+    },
+    {
+      "id": "lib-opening-hours",
+      "document_id": "library-policy",
+      "question": "What time does the library open on Sundays?",
+      "expected_text": null,
+      "answerable": false
+    },
+    {
+      "id": "lib-turkish-question",
+      "document_id": "library-policy",
+      "question": "Gecikme cezası günlük ne kadar?",
+      "expected_text": "twenty pence per day per item",
+      "answerable": true,
+      "note": "Turkish question against an English document, to test the multilingual model."
+    }
+  ]
+}
