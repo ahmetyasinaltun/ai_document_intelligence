@@ -10,12 +10,12 @@ from fastapi import status as http_status
 from pydantic import BaseModel, Field
 
 from app.api.dependencies import get_answer_service
-from app.api.search import RetrievalMetadata
+from app.api.schemas import RetrievalMetadata
 from app.generation.service import Answer, AnswerService, AnswerStatus
 from app.retrieval.models import SourceReference
 from app.retrieval.service import (
     DocumentNotSearchableError,
-    EmptyQueryError,
+    InvalidQueryError,
     UnknownDocumentError,
 )
 
@@ -50,12 +50,7 @@ class AskResponse(BaseModel):
             sources=answer.sources,
             model=answer.model,
             note=answer.note,
-            retrieval=RetrievalMetadata(
-                top_k=answer.retrieval.top_k,
-                min_relevance_score=answer.retrieval.min_relevance_score,
-                candidates_considered=answer.retrieval.candidates_considered,
-                best_score=answer.retrieval.best_score,
-            ),
+            retrieval=RetrievalMetadata.from_result(answer.retrieval),
         )
 
 
@@ -82,7 +77,7 @@ def ask_document(
         ) from error
     except DocumentNotSearchableError as error:
         raise HTTPException(status_code=http_status.HTTP_409_CONFLICT, detail=str(error)) from error
-    except EmptyQueryError as error:
+    except InvalidQueryError as error:
         raise HTTPException(
             status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
         ) from error

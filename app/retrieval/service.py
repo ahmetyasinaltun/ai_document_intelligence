@@ -27,8 +27,8 @@ class DocumentNotSearchableError(RetrievalError):
     """The document exists but has no searchable content yet."""
 
 
-class EmptyQueryError(RetrievalError):
-    """The question was blank or longer than the system accepts."""
+class InvalidQueryError(RetrievalError):
+    """The question was blank, or longer than the system accepts."""
 
 
 class ChunkSearchRepository(Protocol):
@@ -105,9 +105,9 @@ class RetrievalService:
     def _validate(query: str) -> str:
         cleaned = " ".join(query.split())
         if not cleaned:
-            raise EmptyQueryError("The question is empty.")
+            raise InvalidQueryError("The question is empty.")
         if len(cleaned) > MAX_QUERY_LENGTH:
-            raise EmptyQueryError(f"The question is longer than {MAX_QUERY_LENGTH} characters.")
+            raise InvalidQueryError(f"The question is longer than {MAX_QUERY_LENGTH} characters.")
         return cleaned
 
     def _require_searchable(self, document_id: uuid.UUID) -> None:

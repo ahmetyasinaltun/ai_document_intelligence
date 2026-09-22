@@ -12,7 +12,7 @@ from app.ingestion.service import StoredDocument
 from app.retrieval.models import RetrievalStatus, ScoredChunk
 from app.retrieval.service import (
     DocumentNotSearchableError,
-    EmptyQueryError,
+    InvalidQueryError,
     RetrievalService,
     UnknownDocumentError,
 )
@@ -155,13 +155,13 @@ class TestQueryValidation:
     def test_a_blank_question_is_rejected(self) -> None:
         service, _ = build_service([0.9])
 
-        with pytest.raises(EmptyQueryError):
+        with pytest.raises(InvalidQueryError):
             service.search(DOCUMENT_ID, "   \n  ")
 
     def test_an_overlong_question_is_rejected(self) -> None:
         service, _ = build_service([0.9])
 
-        with pytest.raises(EmptyQueryError, match="longer than"):
+        with pytest.raises(InvalidQueryError, match="longer than"):
             service.search(DOCUMENT_ID, "a " * 800)
 
 

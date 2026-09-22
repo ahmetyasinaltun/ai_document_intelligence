@@ -10,10 +10,11 @@ from fastapi import status as http_status
 from pydantic import BaseModel, Field
 
 from app.api.dependencies import get_retrieval_service
+from app.api.schemas import RetrievalMetadata
 from app.retrieval.models import RetrievalResult, RetrievalStatus, SourceReference
 from app.retrieval.service import (
     DocumentNotSearchableError,
-    EmptyQueryError,
+    InvalidQueryError,
     RetrievalService,
     UnknownDocumentError,
 )
@@ -23,19 +24,6 @@ router = APIRouter(prefix="/documents", tags=["retrieval"])
 
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=1000)
-
-
-class RetrievalMetadata(BaseModel):
-    """Why the result looks the way it does.
-
-    Returned during development so a weak answer can be traced to weak retrieval instead of
-    being guessed at. It reports what was rejected, not only what was kept.
-    """
-
-    top_k: int
-    min_relevance_score: float
-    candidates_considered: int
-    best_score: float | None
 
 
 class SearchResponse(BaseModel):
@@ -50,12 +38,7 @@ class SearchResponse(BaseModel):
             query=result.query,
             status=result.status,
             sources=result.references(),
-            retrieval=RetrievalMetadata(
-                top_k=result.top_k,
-                min_relevance_score=result.min_relevance_score,
-                candidates_considered=result.candidates_considered,
-                best_score=result.best_score,
-            ),
+            retrieval=RetrievalMetadata.from_result(result),
         )
 
 
@@ -83,7 +66,7 @@ def search_document(
         ) from error
     except DocumentNotSearchableError as error:
         raise HTTPException(status_code=http_status.HTTP_409_CONFLICT, detail=str(error)) from error
-    except EmptyQueryError as error:
+    except InvalidQueryError as error:
         raise HTTPException(
             status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
         ) from error

@@ -1,4 +1,4 @@
-# SQL-backed implementation of the document repository the ingestion service depends on.
+# SQL-backed storage: the document repository ingestion uses, and the search retrieval uses.
 
 from __future__ import annotations
 
@@ -54,7 +54,8 @@ class SqlDocumentRepository:
             session.refresh(record)
             stored = self._to_domain(session, record)
 
-        assert stored is not None
+        if stored is None:
+            raise LookupError("The document disappeared immediately after being created.")
         return stored
 
     def mark_processing(self, document_id: uuid.UUID) -> None:
