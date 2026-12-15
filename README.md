@@ -31,6 +31,9 @@ can be inspected and measured on its own.
 
 ## Design decisions
 
+The principles behind these, each with the measurement or failure that settled it, are
+collected in [docs/design-notes.md](docs/design-notes.md).
+
 ### Embeddings run locally, generation runs on a hosted free tier
 
 Embedding is the high-volume stage: ingesting one 50-page PDF produces a few hundred embedding
