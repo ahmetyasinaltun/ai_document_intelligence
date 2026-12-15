@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<!-- Single-page client for the API: upload a document, ask about it, inspect every citation in place. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>AI Document Intelligence</title>
+<style>
+  :root {
+    --bg: #f6f6f4;
+    --panel: #ffffff;
+    --line: #e2e2dd;
+    --text: #1d1f21;
+    --muted: #63676c;
+    --accent: #1f5f8b;
+    --accent-ink: #ffffff;
+    --mark: #fdf0c2;
+    --mark-active: #f6cf5a;
+    --ok: #2f6f3e;
+    --ok-bg: #e7f2e9;
+    --warn: #8a5a00;
+    --warn-bg: #fbf1dc;
+    --err: #a3271f;
+    --err-bg: #fbe7e5;
+    --radius: 6px;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --serif: Georgia, "Times New Roman", serif;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
+  header {
+    display: flex; align-items: baseline; gap: 12px; padding: 14px 24px;
+    border-bottom: 1px solid var(--line); background: var(--panel);
+  }
+  header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  header a { margin-left: auto; color: var(--accent); font-size: 13px; }
+  main {
+    display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(340px, 0.85fr);
+    gap: 16px; padding: 16px 24px; height: calc(100% - 53px);
+  }
+  section {
+    display: flex; flex-direction: column; min-height: 0;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  }
+  .bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 10px 14px; border-bottom: 1px solid var(--line);
+  }
+  .bar h2 { margin: 0 8px 0 0; font-size: 13px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: .04em; color: var(--muted); }
+  .scroll { overflow: auto; padding: 18px 22px; flex: 1; min-height: 0; }
+  button, select, textarea, .file-label { font: inherit; }
+  button, .file-label {
+    border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    padding: 6px 12px; border-radius: var(--radius); cursor: pointer;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button:focus-visible, select:focus-visible, textarea:focus-visible, .file-label:focus-within {
+    outline: 2px solid var(--accent); outline-offset: 1px;
+  }
+  .file-label input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  select { padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--panel); max-width: 260px; }
+  .status { color: var(--muted); font-size: 13px; }
+  .status.error { color: var(--err); }
+  #document-text { font: 16px/1.7 var(--serif); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+  mark { background: var(--mark); color: inherit; border-radius: 2px; cursor: pointer; }
+  mark.active { background: var(--mark-active); }
+  .empty { color: var(--muted); max-width: 46ch; }
+  .empty strong { color: var(--text); font-weight: 600; }
+  form { display: grid; gap: 8px; padding: 14px; border-bottom: 1px solid var(--line); }
+  textarea { width: 100%; min-height: 72px; resize: vertical; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: var(--radius); }
+  .actions { display: flex; gap: 8px; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px;
+    border-radius: 999px; }
+  .badge.ok { color: var(--ok); background: var(--ok-bg); }
+  .badge.warn { color: var(--warn); background: var(--warn-bg); }
+  .badge.err { color: var(--err); background: var(--err-bg); }
+  .answer { margin: 10px 0 18px; white-space: pre-wrap; }
+  .meta { color: var(--muted); font-size: 13px; font-family: var(--mono); }
+  h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+    margin: 18px 0 8px; font-weight: 600; }
+  ol.sources { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  ol.sources button {
+    width: 100%; text-align: left; display: grid; gap: 4px; padding: 10px 12px;
+  }
+  ol.sources button[aria-pressed="true"] { border-color: var(--mark-active);
+    box-shadow: inset 3px 0 0 var(--mark-active); }
+  .source-head { display: flex; gap: 10px; font-size: 13px; color: var(--muted); }
+  .source-head b { color: var(--text); }
+  .snippet { font: 14px/1.5 var(--serif); }
+  @media (max-width: 860px) {
+    header p { display: none; }
+    main { grid-template-columns: 1fr; height: auto; padding: 12px; }
+    section { max-height: none; }
+    .scroll { max-height: 60vh; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI Document Intelligence</h1>
+  <p>Answers grounded in your document, with every source shown in place.</p>
+  <a href="/docs">API reference</a>
+</header>
+<main>
+  <section aria-labelledby="document-heading">
+    <div class="bar">
+      <h2 id="document-heading">Document</h2>
+      <label class="file-label">Upload PDF or text
+        <input id="file" type="file" accept=".pdf,.txt,application/pdf,text/plain">
+      </label>
+      <select id="recent" aria-label="Previously uploaded documents" hidden></select>
+      <span id="doc-status" class="status" role="status"></span>
+    </div>
+    <div class="scroll" id="document-pane">
+      <div class="empty" id="document-empty">
+        <p><strong>No document yet.</strong></p>
+        <p>Upload a PDF or plain-text file. Its extracted text appears here, and every passage
+          an answer relies on is marked where it occurs.</p>
+      </div>
+      <pre id="document-text" hidden></pre>
+    </div>
+  </section>
+
+  <section aria-labelledby="question-heading">
+    <form id="question-form">
+      <label id="question-heading" for="question"><b>Question</b></label>
+      <textarea id="question" maxlength="1000" placeholder="e.g. Who has to approve a purchase above 50,000 TL?" disabled></textarea>
+      <div class="actions">
+        <button class="primary" type="submit" id="ask" disabled>Ask</button>
+        <button type="button" id="search" disabled>Find passages only</button>
+      </div>
+    </form>
+    <div class="scroll" id="result" aria-live="polite">
+      <p class="empty">Ask writes an answer from the retrieved passages and cites them, or says
+        the document does not contain the answer. Find passages only runs retrieval, with no
+        language model and no key.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+const RECENT_KEY = "docintel.recent";
+const POLL_MS = 1000;
+const POLL_LIMIT = 600;
+
+const $ = (id) => document.getElementById(id);
+const state = { documentId: null, text: "", sources: [], active: null };
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value);
+  }
+  for (const child of children) {
+    if (child !== null && child !== undefined) node.append(child);
+  }
+  return node;
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, options);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = Array.isArray(body.detail)
+      ? body.detail.map((item) => item.msg).join("; ")
+      : body.detail || response.statusText;
+    const error = new Error(detail);
+    error.status = response.status;
+    throw error;
+  }
+  return body;
+}
+
+function setDocStatus(message, isError = false) {
+  $("doc-status").textContent = message;
+  $("doc-status").classList.toggle("error", isError);
+}
+
+function setQuestionEnabled(enabled) {
+  for (const id of ["question", "ask", "search"]) $(id).disabled = !enabled;
+}
+
+// Recent documents live in the browser only; the API has no listing endpoint by design.
+function readRecent() {
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; }
+}
+
+function writeRecent(list) {
+  localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 10)));
+  renderRecent();
+}
+
+function rememberDocument(id, filename) {
+  writeRecent([{ id, filename }, ...readRecent().filter((item) => item.id !== id)]);
+}
+
+function forgetDocument(id) {
+  writeRecent(readRecent().filter((item) => item.id !== id));
+}
+
+function renderRecent() {
+  const recent = readRecent();
+  const select = $("recent");
+  select.replaceChildren(...recent.map((item) =>
+    el("option", { value: item.id }, item.filename)));
+  select.hidden = recent.length === 0;
+  if (state.documentId) select.value = state.documentId;
+}
+
+async function upload(file) {
+  setQuestionEnabled(false);
+  setDocStatus(`Uploading ${file.name}…`);
+  const form = new FormData();
+  form.append("file", file);
+  try {
+    const uploaded = await api("/documents", { method: "POST", body: form });
+    rememberDocument(uploaded.id, uploaded.filename);
+    await openDocument(uploaded.id);
+  } catch (error) {
+    setDocStatus(error.message, true);
+  }
+}
+
+async function openDocument(id) {
+  state.documentId = id;
+  state.sources = [];
+  state.active = null;
+  renderRecent();
+  clearResult();
+  setQuestionEnabled(false);
+
+  let doc;
+  try {
+    doc = await waitUntilProcessed(id);
+  } catch (error) {
+    if (error.status === 404) forgetDocument(id);
+    setDocStatus(error.message, true);
+    return;
+  }
+  if (state.documentId !== id) return;
+
+  if (doc.status === "failed") {
+    setDocStatus(`Could not be processed: ${doc.failure_reason}`, true);
+    showDocumentText("");
+    return;
+  }
+
+  const { text } = await api(`/documents/${id}/text`);
+  if (state.documentId !== id) return;
+  const pages = doc.page_count ? `${doc.page_count} page(s), ` : "";
+  setDocStatus(`${pages}${doc.chunk_count} passages indexed`);
+  showDocumentText(text);
+  setQuestionEnabled(true);
+  $("question").focus();
+}
+
+async function waitUntilProcessed(id) {
+  for (let attempt = 0; attempt < POLL_LIMIT; attempt += 1) {
+    const doc = await api(`/documents/${id}`);
+    if (doc.status === "ready" || doc.status === "failed") return doc;
+    setDocStatus(`Processing ${doc.filename}: extracting, chunking and embedding…`);
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+  throw new Error("Processing is taking unusually long; try reopening the document later.");
+}
+
+function showDocumentText(text) {
+  state.text = text;
+  $("document-empty").hidden = Boolean(text);
+  $("document-text").hidden = !text;
+  renderDocument();
+}
+
+// Citations are character ranges into the stored text. Neighbouring chunks overlap, so the
+// text is cut at every range boundary and each piece records which sources cover it.
+function renderDocument() {
+  const pre = $("document-text");
+  const text = state.text;
+  const ranges = state.sources.map((source, index) => ({
+    index, start: source.char_start, end: Math.min(source.char_end, text.length),
+  })).filter((range) => range.end > range.start);
+
+  const cuts = new Set([0, text.length]);
+  for (const range of ranges) { cuts.add(range.start); cuts.add(range.end); }
+  const points = [...cuts].sort((a, b) => a - b);
+
+  const nodes = [];
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const [start, end] = [points[i], points[i + 1]];
+    const piece = text.slice(start, end);
+    const covering = ranges.filter((range) => range.start <= start && range.end >= end)
+      .map((range) => range.index);
+    if (covering.length === 0) { nodes.push(document.createTextNode(piece)); continue; }
+    const mark = el("mark", {
+      "data-sources": covering.join(" "),
+      title: `Source ${covering.map((index) => index + 1).join(", ")}`,
+      onclick: () => selectSource(covering.includes(state.active) ? state.active : covering[0]),
+    }, piece);
+    if (covering.includes(state.active)) mark.classList.add("active");
+    nodes.push(mark);
+  }
+  pre.replaceChildren(...nodes);
+}
+
+function selectSource(index) {
+  state.active = index;
+  renderDocument();
+  for (const button of document.querySelectorAll("ol.sources button")) {
+    button.setAttribute("aria-pressed", String(Number(button.dataset.index) === index));
+  }
+  const first = $("document-text").querySelector("mark.active");
+  if (first) first.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
+function clearResult() {
+  $("result").replaceChildren();
+}
+
+// replaceChildren would print a skipped optional block as the text "null".
+function showResult(...nodes) {
+  $("result").replaceChildren(...nodes.filter((node) => node !== null && node !== undefined));
+}
+
+const STATUS_LABELS = {
+  answered: ["Answered from the document", "ok"],
+  insufficient_evidence: ["The document does not answer this", "warn"],
+  evidence_found: ["Relevant passages found", "ok"],
+  low_relevance: ["Nothing relevant enough", "warn"],
+  no_matches: ["Nothing to search", "warn"],
+};
+
+function renderResult(body, { kind }) {
+  const [label, tone] = STATUS_LABELS[body.status] || [body.status, "warn"];
+  const retrieval = body.retrieval;
+  const best = retrieval.best_score === null ? "none" : retrieval.best_score.toFixed(3);
+  state.sources = body.sources;
+  state.active = null;
+
+  const list = el("ol", { class: "sources" }, ...body.sources.map((source, index) => el("li", {},
+    el("button", { type: "button", "data-index": String(index), "aria-pressed": "false",
+      onclick: () => selectSource(index) },
+      el("span", { class: "source-head" },
+        el("b", {}, `[${index + 1}]`),
+        source.page ? el("span", {}, `page ${source.page}`) : null,
+        el("span", {}, `score ${source.score.toFixed(3)}`),
+        el("span", {}, `chars ${source.char_start}–${source.char_end}`)),
+      el("span", { class: "snippet" }, source.snippet)))));
+
+  showResult(
+    el("span", { class: `badge ${tone}` }, label),
+    kind === "ask" && body.answer ? el("p", { class: "answer" }, body.answer) : null,
+    body.note ? el("p", { class: "status" }, body.note) : null,
+    el("h3", {}, kind === "ask" ? "Sources the answer relies on" : "Retrieved passages"),
+    body.sources.length ? list : el("p", { class: "status" }, "No passage cleared the relevance floor."),
+    el("h3", {}, "Retrieval"),
+    el("p", { class: "meta" },
+      `best ${best} · floor ${retrieval.min_relevance_score} · ` +
+      `${retrieval.candidates_considered} candidates · top-k ${retrieval.top_k}` +
+      (body.model ? ` · ${body.model}` : "")),
+  );
+  renderDocument();
+  if (body.sources.length) selectSource(0);
+}
+
+async function run(kind) {
+  const question = $("question").value.trim();
+  if (!question || !state.documentId) return;
+  setQuestionEnabled(false);
+  showResult(el("p", { class: "status" },
+    kind === "ask" ? "Retrieving passages and writing an answer…" : "Retrieving passages…"));
+  try {
+    const path = `/documents/${state.documentId}/${kind}`;
+    const payload = kind === "ask" ? { question } : { query: question };
+    const body = await api(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    renderResult(body, { kind });
+  } catch (error) {
+    state.sources = [];
+    renderDocument();
+    const hint = error.status === 503
+      ? " Passage search still works without a model: use Find passages only."
+      : "";
+    showResult(
+      el("span", { class: "badge err" }, error.status === 503 ? "Answering unavailable" : "Request failed"),
+      el("p", { class: "status error" }, error.message + hint));
+  } finally {
+    setQuestionEnabled(true);
+  }
+}
+
+$("file").addEventListener("change", (event) => {
+  const [file] = event.target.files;
+  if (file) upload(file);
+  event.target.value = "";
+});
+$("recent").addEventListener("change", (event) => openDocument(event.target.value));
+$("question-form").addEventListener("submit", (event) => { event.preventDefault(); run("ask"); });
+$("search").addEventListener("click", () => run("search"));
+$("question").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); run("ask"); }
+});
+
+renderRecent();
+const [latest] = readRecent();
+if (latest) openDocument(latest.id);
+</script>
+</body>
+</html>

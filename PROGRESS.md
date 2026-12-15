@@ -20,6 +20,8 @@ sources, and a labelled evaluation set that settled two design decisions.
   applied in the service, three explicit outcomes, metadata on every response.
 - **Generation** — Gemini behind a four-model fallback chain, structured output, citations
   mapped back to retrieved passages, refusal when the evidence does not support an answer.
+- **Web interface** — one static page at `/`: upload, ask or search, and every cited passage
+  marked in the document text by its stored character range.
 - **Evaluation** — 3 documents, 27 questions, retrieval metrics plus an end-to-end answering
   pass.
 
@@ -50,7 +52,8 @@ groundedness 0.913, unanswerable declined 4/4, answers from unsupported passages
 - **The relevance floor is low (0.25) on purpose.** No threshold separates answerable from
   unanswerable questions, so the model is the decisive defence. Measured: 4 of 4 correctly
   declined, and no answer from an unsupported passage.
-- **Backend only.** A UI is a later decision.
+- **The web interface is one static page served by the API**, with no build step. It uses only
+  the public endpoints, and marks citations by their stored character ranges.
 
 ## Open items, in the order I would take them
 1. **Hybrid search, BM25 fused with vector scores.** Aimed squarely at the two recorded
@@ -61,10 +64,10 @@ groundedness 0.913, unanswerable declined 4/4, answers from unsupported passages
    worth measuring first.
 3. **Reranking.** Only if the numbers show the right chunk is retrieved but mis-ranked. That
    is not the current problem: recall@10 is already 1.000.
-4. **A small UI.** The backend numbers are settled, so a document pane beside an answer and
-   sources pane is now well-defined work.
-5. **Grow the evaluation set.** 27 questions settled two decisions but cannot resolve a
-   difference of a point or two.
+4. **Grow the evaluation set.** 27 questions settled two decisions but cannot resolve a
+   difference of a point or two. The three documents also produce only 16 chunks, so
+   recall@10 is close to guaranteed; longer documents are needed before that number says
+   anything.
 
 ## Recorded failure cases
 - Two questions are refused although the document answers them, both because the wording

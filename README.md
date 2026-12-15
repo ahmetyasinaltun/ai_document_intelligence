@@ -9,8 +9,13 @@ a character range in the source document, and that the system says "insufficient
 instead of inventing one when the document does not contain the answer.
 
 > **Status: MVP complete.** Upload, extraction, chunking, embedding, vector storage,
-> retrieval, grounded answers with sources, and a labelled evaluation set that the chunking
-> strategy and the relevance floor were both decided from. See [PROGRESS.md](PROGRESS.md).
+> retrieval, grounded answers with sources, a web interface that marks every cited passage in
+> the document, and a labelled evaluation set that the chunking strategy and the relevance
+> floor were both decided from. See [PROGRESS.md](PROGRESS.md).
+
+![The web interface: the extracted document on the left with the retrieved passages marked in
+place, and on the right the question, the ranked passages with page, score and character
+range, and the retrieval metadata](docs/screenshots/web-interface.png)
 
 ## Pipeline
 
@@ -226,7 +231,27 @@ uv run alembic upgrade head      # create the schema
 uv run uvicorn app.main:app --reload
 ```
 
-The API documentation is then at `http://localhost:8000/docs`.
+Then open `http://localhost:8000` for the web interface, or `http://localhost:8000/docs` for
+the API reference.
+
+Upload and passage search need no key. Answering needs `APP_GEMINI_API_KEY` in `.env` (a free
+key from [Google AI Studio](https://aistudio.google.com/apikey)); without one, `/ask` answers
+`503` with the reason and the interface offers passage search instead.
+
+### Web interface
+
+A single static page served by the API itself, with no build step and no framework. It uses
+only the public endpoints below, so it shows nothing the API does not.
+
+- The extracted text is on the left. Every passage an answer relies on is marked where it
+  occurs, located by its stored character range rather than by searching for the snippet.
+  Overlapping passages, which neighbouring chunks produce, are marked as overlapping.
+- Selecting a source scrolls the document to it. Page, score and character range are shown for
+  each one, and the retrieval metadata (best score, floor, candidates) sits under the list.
+- "Find passages only" runs retrieval with no language model, which is how to check what the
+  model would be shown.
+- Uploaded text is inserted as text, never as markup, so a document cannot inject script into
+  the page.
 
 Host port 5433 is used because a PostgreSQL service is often already bound to 5432.
 
@@ -240,9 +265,11 @@ enough to exercise the pipeline but not to judge retrieval quality.
 | ------ | ------------------- | ------------------------------------------------------------ |
 | `POST` | `/documents`        | Upload a document; `202` when accepted, `200` if already known |
 | `GET`  | `/documents/{id}`   | Ingestion status, page count, chunk count, failure reason     |
+| `GET`  | `/documents/{id}/text` | The stored text that every `char_start`/`char_end` points into |
 | `POST` | `/documents/{id}/search` | Passages bearing on a question, with sources and metadata |
 | `POST` | `/documents/{id}/ask` | A grounded answer, its sources, and the model that wrote it |
 | `GET`  | `/health`           | Liveness                                                      |
+| `GET`  | `/`                 | The web interface                                             |
 
 ## Development
 
@@ -276,9 +303,10 @@ app/
   retrieval/        question -> scored passages, the relevance floor, source references
   generation/       evidence -> a validated answer, behind a provider chain with fallback
   evaluation/       the labelled set, the metrics, and the runner that produced the numbers
-evaluation/         dataset.json: documents, questions, and the passage each should reach
   embeddings/       one provider interface: local model, deterministic hashing, and the factory
   db/               schema, sessions, and the SQL repository
+  web/              index.html: the web interface, one static page
+evaluation/         dataset.json: documents, questions, and the passage each should reach
 migrations/         Alembic revisions
 tests/
   fakes.py          in-memory repository, so service tests need no database
