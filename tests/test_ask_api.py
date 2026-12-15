@@ -167,3 +167,19 @@ class TestAskFailures:
 
         assert response.status_code == 503
         assert "503 UNAVAILABLE" in response.json()["detail"]
+
+    def test_a_missing_provider_key_is_a_service_unavailable_with_its_reason(
+        self, client: TestClient, document_id: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A fresh clone without a key must say what is missing, not answer with a bare 500.
+        # Upload and search do not need the key, so only answering is unavailable.
+        without_key = Settings(
+            environment="test", generation_provider="gemini", gemini_api_key=None
+        )
+        monkeypatch.setattr("app.api.dependencies.get_settings", lambda: without_key)
+        client.app.dependency_overrides.pop(get_answer_service)
+
+        response = ask(client, document_id, "fazla mesai ücreti")
+
+        assert response.status_code == 503
+        assert "APP_GEMINI_API_KEY" in response.json()["detail"]

@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from fastapi import HTTPException
+from fastapi import status as http_status
+
 from app.chunking.chunker import ChunkingConfig
 from app.config import Settings, get_settings
 from app.db.repository import SqlChunkSearchRepository, SqlDocumentRepository
 from app.db.session import get_session_factory
 from app.embeddings.factory import build_embedding_provider
+from app.generation.base import GenerationError
 from app.generation.factory import build_generation_provider
 from app.generation.service import AnswerService
 from app.ingestion.service import DocumentIngestionService
@@ -45,10 +49,21 @@ def get_retrieval_service() -> RetrievalService:
 
 
 def get_answer_service() -> AnswerService:
-    """Assemble retrieval and generation into the answering pipeline."""
+    """Assemble retrieval and generation into the answering pipeline.
+
+    A missing provider key is a deployment problem, not a crash: the caller is told the
+    answering service is unavailable and why, while upload and search keep working.
+    """
     settings = get_settings()
+    try:
+        generator = build_generation_provider(settings)
+    except GenerationError as error:
+        raise HTTPException(
+            status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)
+        ) from error
+
     return AnswerService(
         retrieval=get_retrieval_service(),
-        generator=build_generation_provider(settings),
+        generator=generator,
         max_output_tokens=settings.generation_max_output_tokens,
     )
