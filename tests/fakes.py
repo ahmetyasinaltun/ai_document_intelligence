@@ -77,6 +77,11 @@ class InMemoryDocumentRepository:
     def get(self, document_id: uuid.UUID) -> StoredDocument | None:
         return self.documents.get(document_id)
 
+    def get_text(self, document_id: uuid.UUID) -> str | None:
+        if document_id not in self.documents:
+            return None
+        return self.texts.get(document_id, "")
+
     def _update(self, document_id: uuid.UUID, **changes: object) -> None:
         document = self.documents[document_id]
         self.documents[document_id] = document.model_copy(update=changes)

@@ -82,6 +82,11 @@ class InMemoryIndex:
     def get(self, document_id: uuid.UUID) -> StoredDocument | None:
         return self.documents.get(document_id)
 
+    def get_text(self, document_id: uuid.UUID) -> str | None:
+        if document_id not in self.documents:
+            return None
+        return self.texts.get(document_id, "")
+
     def search(
         self,
         document_id: uuid.UUID,

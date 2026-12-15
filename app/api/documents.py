@@ -81,6 +81,18 @@ async def upload_document(
     return DocumentResponse.from_document(document)
 
 
+class DocumentTextResponse(BaseModel):
+    """The stored text that citations point into.
+
+    ``text[char_start:char_end]`` reproduces any source reference exactly, so a client can
+    show each citation in place instead of trusting the snippet alone.
+    """
+
+    id: uuid.UUID
+    filename: str
+    text: str
+
+
 @router.get(
     "/{document_id}",
     response_model=DocumentResponse,
@@ -90,10 +102,38 @@ def get_document(
     document_id: uuid.UUID,
     service: Annotated[DocumentIngestionService, Depends(get_ingestion_service)],
 ) -> DocumentResponse:
+    return DocumentResponse.from_document(_require_document(service, document_id))
+
+
+@router.get(
+    "/{document_id}/text",
+    response_model=DocumentTextResponse,
+    summary="Read the extracted text that source references point into",
+)
+def get_document_text(
+    document_id: uuid.UUID,
+    service: Annotated[DocumentIngestionService, Depends(get_ingestion_service)],
+) -> DocumentTextResponse:
+    """Return the normalized text of a ready document.
+
+    Until ingestion finishes there is no text whose offsets are final, so a document that is
+    still processing, or that failed, is a conflict rather than an empty string.
+    """
+    document = _require_document(service, document_id)
+    text = service.repository.get_text(document_id)
+    if document.status is not DocumentStatus.READY or text is None:
+        raise HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT,
+            detail=f"Document {document_id} is {document.status.value}, not ready.",
+        )
+    return DocumentTextResponse(id=document.id, filename=document.filename, text=text)
+
+
+def _require_document(service: DocumentIngestionService, document_id: uuid.UUID) -> StoredDocument:
     document = service.repository.get(document_id)
     if document is None:
         raise HTTPException(
             status_code=http_status.HTTP_404_NOT_FOUND,
             detail=f"No document with id {document_id}.",
         )
-    return DocumentResponse.from_document(document)
+    return document

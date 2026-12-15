@@ -134,3 +134,27 @@ class TestGetDocument:
 
     def test_a_malformed_id_is_rejected(self, client: TestClient) -> None:
         assert client.get("/documents/not-a-uuid").status_code == 422
+
+
+class TestGetDocumentText:
+    def test_returns_the_text_that_chunk_offsets_point_into(self, client: TestClient) -> None:
+        document_id = upload(client, BODY).json()["id"]
+
+        body = client.get(f"/documents/{document_id}/text").json()
+
+        assert body["id"] == document_id
+        assert body["filename"] == "report.txt"
+        assert body["text"].startswith("Sentence 0 of the report.")
+
+    def test_an_unknown_document_is_a_not_found(self, client: TestClient) -> None:
+        assert client.get(f"/documents/{uuid.uuid4()}/text").status_code == 404
+
+    def test_a_document_that_failed_ingestion_is_a_conflict(self, client: TestClient) -> None:
+        document_id = upload(
+            client, build_pdf(["", ""]), filename="scan.pdf", content_type="application/pdf"
+        ).json()["id"]
+
+        response = client.get(f"/documents/{document_id}/text")
+
+        assert response.status_code == 409
+        assert "failed" in response.json()["detail"]

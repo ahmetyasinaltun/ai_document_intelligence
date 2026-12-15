@@ -106,6 +106,12 @@ class SqlDocumentRepository:
         with self._session_factory() as session:
             return self._to_domain(session, session.get(DocumentRecord, document_id))
 
+    def get_text(self, document_id: uuid.UUID) -> str | None:
+        with self._session_factory() as session:
+            return session.scalar(
+                select(DocumentRecord.text).where(DocumentRecord.id == document_id)
+            )
+
     def _set_status(
         self,
         document_id: uuid.UUID,

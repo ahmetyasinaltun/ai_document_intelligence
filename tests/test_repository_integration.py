@@ -133,6 +133,10 @@ class TestSqlDocumentRepository:
         assert stored.status is DocumentStatus.READY
         assert stored.chunk_count == 2
         assert stored.page_count == 2
+        assert repository.get_text(document_id) == "First passage of text. Second passage of text."
+
+    def test_an_unknown_document_has_no_text(self, repository: SqlDocumentRepository) -> None:
+        assert repository.get_text(uuid.uuid4()) is None
 
     def test_reprocessing_replaces_the_previous_chunks(
         self,

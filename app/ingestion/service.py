@@ -78,6 +78,10 @@ class DocumentRepository(Protocol):
 
     def get(self, document_id: uuid.UUID) -> StoredDocument | None: ...
 
+    def get_text(self, document_id: uuid.UUID) -> str | None:
+        """The normalized text that every chunk's character offsets point into."""
+        ...
+
 
 @dataclass
 class DocumentIngestionService:
